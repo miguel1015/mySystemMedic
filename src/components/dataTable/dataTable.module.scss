@@ -151,6 +151,20 @@
       background: rgba(var(--theme-primary-rgb, 15, 111, 92), 0.06) !important;
     }
 
+    // Columnas fijas: el mismo tinte pero sobre fondo opaco, para que lo que pasa por
+    // debajo al hacer scroll horizontal no se transparente.
+    .ant-table-tbody > tr:hover > td.ant-table-cell-fix-right,
+    .ant-table-tbody > tr:hover > td.ant-table-cell-fix-left,
+    .ant-table-tbody > tr:focus-visible > td.ant-table-cell-fix-right,
+    .ant-table-tbody > tr:focus-visible > td.ant-table-cell-fix-left {
+      background:
+        linear-gradient(
+          rgba(var(--theme-primary-rgb, 15, 111, 92), 0.06),
+          rgba(var(--theme-primary-rgb, 15, 111, 92), 0.06)
+        ),
+        var(--dash-surface, #fff) !important;
+    }
+
     .ant-table-tbody > tr:last-child > td {
       border-bottom: 0 !important;
     }
@@ -273,7 +287,9 @@
 /* Acciones: atenuadas en reposo, visibles al pasar por la fila o con el foco. */
 .actions {
   display: inline-flex;
+  align-items: center;
   gap: 2px;
+  white-space: nowrap;
   opacity: 0.55;
   transition: opacity 0.15s ease;
 
@@ -292,6 +308,40 @@
 .card .actions,
 .actions:focus-within {
   opacity: 1;
+}
+
+/* Menú con texto ("Acciones ▾"): un control pequeño con borde, del mismo alto que los
+   íconos de la fila, para que se lea como botón sin pesar más que los datos. */
+.actions :global(.ant-btn).menuButton {
+  height: 30px;
+  margin-left: 4px;
+  padding: 0 10px 0 12px;
+  gap: 6px;
+  border: 1px solid var(--dash-border);
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  background: transparent;
+}
+
+.menuChevron {
+  font-size: 10px;
+  transition: transform 0.15s ease;
+}
+
+.actions :global(.ant-btn).menuButton:hover,
+.actions :global(.ant-btn.ant-dropdown-open).menuButton {
+  border-color: rgba(var(--theme-primary-rgb, 15, 111, 92), 0.45);
+}
+
+.actions :global(.ant-btn.ant-dropdown-open).menuButton {
+  color: var(--theme-primary, #0f6f5c) !important;
+  background: rgba(var(--theme-primary-rgb, 15, 111, 92), 0.1) !important;
+
+  .menuChevron {
+    transform: rotate(180deg);
+  }
 }
 
 /* En pantallas táctiles no hay "pasar el mouse": siempre visibles. */

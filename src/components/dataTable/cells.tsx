@@ -3,7 +3,7 @@
 import { ReactNode } from "react"
 import { Button, Dropdown, Tooltip } from "antd"
 import type { MenuProps } from "antd"
-import { EditOutlined, MoreOutlined } from "@ant-design/icons"
+import { DownOutlined, EditOutlined, MoreOutlined } from "@ant-design/icons"
 import styles from "./dataTable.module.scss"
 
 /** Celda de persona: nombre en negrita + una línea secundaria (p. ej. documento). */
@@ -57,7 +57,10 @@ export function RowActions({
   editIcon = <EditOutlined />,
   items = [],
   subject,
+  menuLabel,
 }: {
+  // Si se indica, el menú se abre con un botón con texto (p. ej. "Acciones") en vez del ícono "⋯".
+  menuLabel?: string
   onEdit?: () => void
   editLabel?: string
   // Ícono de la acción principal (por defecto el lápiz de editar; p. ej. un PDF para "Ver PDF").
@@ -91,11 +94,22 @@ export function RowActions({
       )}
       {items.length > 0 && (
         <Dropdown menu={menu} trigger={["click"]} placement="bottomRight">
-          <Button
-            type="text"
-            icon={<MoreOutlined />}
-            aria-label={subject ? `Más acciones para ${subject}` : "Más acciones"}
-          />
+          {menuLabel ? (
+            <Button
+              type="text"
+              className={styles.menuButton}
+              aria-label={subject ? `${menuLabel} para ${subject}` : menuLabel}
+            >
+              {menuLabel}
+              <DownOutlined className={styles.menuChevron} />
+            </Button>
+          ) : (
+            <Button
+              type="text"
+              icon={<MoreOutlined />}
+              aria-label={subject ? `Más acciones para ${subject}` : "Más acciones"}
+            />
+          )}
         </Dropdown>
       )}
     </span>

@@ -17,6 +17,7 @@ import { formatDateTime } from "@/core/utils/date"
 import {
   CodeOutlined,
   FileDoneOutlined,
+  FileExcelOutlined,
   FilePdfOutlined,
   LinkOutlined,
   MailOutlined,
@@ -28,6 +29,7 @@ import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { RipsStatusTag } from "../rips/RipsStatusTag"
 import SendEmailModal from "./sendEmailModal"
+import CreditNoteModal from "./creditNote/creditNoteModal"
 
 const DIAN_SEARCH_URL = "https://catalogo-vpfe-hab.dian.gov.co/User/SearchDocument"
 
@@ -35,6 +37,7 @@ export default function ElectronicInvoicesContainer() {
   const { data: invoices, isLoading, isError, refetch } = useGetAllElectronicInvoices()
   const [previewInvoice, setPreviewInvoice] = useState<ElectronicInvoiceListItem | null>(null)
   const [emailInvoice, setEmailInvoice] = useState<ElectronicInvoiceListItem | null>(null)
+  const [creditNoteInvoice, setCreditNoteInvoice] = useState<ElectronicInvoiceListItem | null>(null)
   const router = useRouter()
   const [messageApi, contextHolder] = message.useMessage()
   const downloadXml = useDownloadAttachedDocument()
@@ -60,6 +63,7 @@ export default function ElectronicInvoicesContainer() {
     return (
       <RowActions
         subject={`la factura ${record.invoiceNum}`}
+        menuLabel="Acciones"
         editLabel="Ver PDF"
         editIcon={<FilePdfOutlined />}
         onEdit={record.hasPdf ? () => openPdf(record) : undefined}
@@ -84,6 +88,14 @@ export default function ElectronicInvoicesContainer() {
             label: "Enviar PDF y XML por correo",
             icon: <MailOutlined />,
             onClick: () => setEmailInvoice(record),
+          },
+          {
+            key: "credit-note",
+            label: "Nota crédito",
+            icon: <FileExcelOutlined />,
+            dividerBefore: true,
+            disabled: !record.cufe,
+            onClick: () => setCreditNoteInvoice(record),
           },
           {
             key: "rips",
@@ -160,7 +172,7 @@ export default function ElectronicInvoicesContainer() {
     {
       title: <span className="visually-hidden">Acciones</span>,
       key: "actions",
-      width: 96,
+      width: 176,
       align: "right",
       fixed: "right",
       render: (_, r) => actionsFor(r),
@@ -248,6 +260,7 @@ export default function ElectronicInvoicesContainer() {
       </Modal>
 
       <SendEmailModal invoice={emailInvoice} onClose={() => setEmailInvoice(null)} />
+      <CreditNoteModal invoice={creditNoteInvoice} onClose={() => setCreditNoteInvoice(null)} />
     </Container>
   )
 }
