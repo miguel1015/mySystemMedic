@@ -1,0 +1,293 @@
+/* Selección de ítems de la nota crédito: tabla agrupada por sección con un resumen
+   fijo al pie. El tinte de la marca marca lo que se va a acreditar. */
+
+.root {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--dash-border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--dash-border);
+  background: var(--dash-surface-2, var(--dash-surface));
+}
+
+.search {
+  flex: 1 1 260px;
+  max-width: 420px;
+}
+
+/* La lista se desplaza dentro de su caja; encabezado y resumen quedan a la vista. */
+.scroller {
+  max-height: min(46vh, 440px);
+  overflow: auto;
+  overscroll-behavior: contain;
+
+  &::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background-color: var(--dash-border);
+    border-radius: 3px;
+  }
+}
+
+.table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 13.5px;
+
+  th,
+  td {
+    padding: 8px 12px;
+    text-align: left;
+    vertical-align: middle;
+    border-bottom: 1px solid var(--dash-border);
+  }
+
+  thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--dash-text-secondary);
+    white-space: nowrap;
+    background: var(--dash-surface);
+  }
+
+  tbody tr:last-child > * {
+    border-bottom: 0;
+  }
+}
+
+.checkCol {
+  width: 40px;
+  padding-right: 0 !important;
+}
+
+.num {
+  text-align: right !important;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.creditCol {
+  width: 1%;
+  white-space: nowrap;
+  text-align: right !important;
+}
+
+/* ── Filas de sección y de procedimiento ── */
+.sectionRow > * {
+  background: var(--dash-surface-2, var(--dash-surface));
+}
+
+.sectionRow th {
+  font-weight: 700;
+}
+
+.sectionName {
+  color: var(--dash-text-primary);
+}
+
+.sectionMeta {
+  margin-left: 10px;
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--dash-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.groupRow td {
+  padding-top: 10px;
+  padding-bottom: 4px;
+  border-bottom: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--dash-text-secondary);
+}
+
+/* ── Líneas ── */
+.lineRow {
+  transition: background-color 0.15s ease;
+
+  &:hover > td {
+    background: rgba(var(--theme-primary-rgb, 15, 111, 92), 0.04);
+  }
+}
+
+.lineInGroup td:nth-child(2) {
+  padding-left: 24px;
+}
+
+.lineSelected > td,
+.lineSelected:hover > td {
+  background: rgba(var(--theme-primary-rgb, 15, 111, 92), 0.08);
+}
+
+.lineDone td {
+  color: var(--dash-text-secondary);
+}
+
+.itemName {
+  display: block;
+  color: var(--dash-text-primary);
+  line-height: 1.35;
+
+  .lineDone & {
+    color: var(--dash-text-secondary);
+  }
+}
+
+.itemMeta {
+  display: block;
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--dash-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.code {
+  font-variant-numeric: tabular-nums;
+}
+
+.amount {
+  font-weight: 600;
+  color: var(--dash-text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.credited {
+  color: var(--dash-warning, #b45309);
+  font-variant-numeric: tabular-nums;
+}
+
+.muted {
+  color: var(--dash-text-secondary);
+}
+
+.doneLabel {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--dash-text-secondary);
+}
+
+.editor {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.qtyInput {
+  width: 72px;
+}
+
+.valueInput {
+  width: 132px;
+
+  :global(.ant-input-number-input) {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.ofMax {
+  font-size: 12.5px;
+  color: var(--dash-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.allButton {
+  padding: 0 2px !important;
+}
+
+.noResults {
+  padding: 28px 12px !important;
+  text-align: center !important;
+  color: var(--dash-text-secondary);
+}
+
+/* ── Resumen al pie ── */
+.summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-top: 1px solid var(--dash-border);
+  background: rgba(var(--theme-primary-rgb, 15, 111, 92), 0.08);
+  font-size: 13.5px;
+  color: var(--dash-text-primary);
+  font-variant-numeric: tabular-nums;
+
+  strong {
+    font-weight: 700;
+  }
+}
+
+.summaryCount {
+  color: var(--theme-primary, #0f6f5c);
+}
+
+.summaryFigures {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px 16px;
+  flex-wrap: wrap;
+
+  strong {
+    font-size: 15px;
+    color: var(--theme-primary, #0f6f5c);
+  }
+}
+
+.summaryRest {
+  font-size: 12.5px;
+  color: var(--dash-text-secondary);
+}
+
+.summaryError {
+  background: rgba(220, 38, 38, 0.1);
+
+  .summaryFigures strong,
+  .summaryRest {
+    color: var(--dash-danger, #dc2626);
+  }
+}
+
+/* ── Celular: Facturado y Ya acreditado pasan debajo de la descripción ── */
+.showSm {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .hideSm {
+    display: none;
+  }
+
+  .showSm {
+    display: inline;
+  }
+
+  .table th,
+  .table td {
+    padding: 8px;
+  }
+
+  .editor {
+    flex-wrap: wrap;
+  }
+}

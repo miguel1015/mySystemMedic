@@ -139,11 +139,11 @@ export default function ElectronicInvoicesContainer() {
     {
       title: "EPS",
       key: "insurer",
-      width: 240,
+      width: 180,
       render: (_, r) => {
         const eps = formatInstitutionName(r.insurerName) || "—"
         return (
-          <span className={cellStyles.oneLine} title={eps}>
+          <span className={cellStyles.oneLine} style={{ maxWidth: 160 }} title={eps}>
             {eps}
           </span>
         )
