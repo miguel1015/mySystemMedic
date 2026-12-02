@@ -1,5 +1,3 @@
-import type { Dayjs } from "dayjs"
-
 // Motivos de la nota crédito: tabla 13.2.4 del Anexo Técnico de Factura Electrónica
 // de la DIAN (CreditNoteTypeCode / DiscrepancyResponse).
 export const CREDIT_NOTE_CONCEPTS = [
@@ -25,8 +23,6 @@ export function conceptLabel(code: string) {
 // "value": un solo valor sobre la factura. "items": se eligen líneas de la factura.
 export type CreditNoteMode = "value" | "items"
 
-export type CreditNoteDianStatus = "approved" | "rejected" | "pending"
-
 // Línea de la factura tal como se envió a la DIAN (Details del RequestPayload).
 export interface InvoiceLine {
   // Posición de la línea en la factura: es la referencia estable entre notas.
@@ -40,36 +36,6 @@ export interface InvoiceLine {
   quantity: number
   unitPrice: number
   subtotal: number
-}
-
-export interface CreditNoteLine {
-  lineIndex: number
-  code: string
-  description: string
-  // Solo en devoluciones (motivo 1): unidades devueltas.
-  quantity: number | null
-  amount: number
-}
-
-export interface CreditNote {
-  id: number
-  prefix: string
-  number: number
-  issuedAt: string
-  conceptCode: string
-  mode: CreditNoteMode
-  amount: number
-  note: string | null
-  dianStatus: CreditNoteDianStatus
-  lines: CreditNoteLine[]
-}
-
-export interface CreditNoteFormValues {
-  prefix: string
-  issueDate: Dayjs
-  conceptCode: CreditNoteConceptCode
-  amount: number | null
-  note?: string
 }
 
 // Lo que el usuario eligió acreditar de una línea en el modo por ítems.

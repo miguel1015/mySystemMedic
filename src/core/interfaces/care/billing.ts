@@ -180,3 +180,32 @@ export interface ElectronicInvoiceSendEmailResponse {
   email: string
   message: string
 }
+
+// Nota crédito electrónica (GET/POST /electronic-invoices/{id}/credit-notes).
+export interface ElectronicCreditNote {
+  id: number
+  electronicInvoiceId: number
+  creditNoteNum: string
+  amount: number
+  // true solo si la DIAN la aceptó (estado "00").
+  success: boolean
+  cude: string | null
+  // null cuando el intento no llegó a la DIAN.
+  stateDian: string | null
+  pdfUrl: string | null
+  hasPdf: boolean
+  errorMessage: string | null
+  createdAt: string
+}
+
+export interface ElectronicCreditNoteSummary {
+  electronicInvoiceId: number
+  invoiceNum: string
+  invoiceAmount: number
+  creditedAmount: number
+  balance: number
+  // Consecutivo de la próxima nota (compartido con las facturas). Informativo.
+  nextPrefix: string | null
+  nextNumber: number | null
+  creditNotes: ElectronicCreditNote[]
+}

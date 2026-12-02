@@ -3,14 +3,18 @@
 import Modal from "@/components/modal"
 import { formatCOP, formatDocument } from "@/components/dataTable/cells"
 import cellStyles from "@/components/dataTable/dataTable.module.scss"
-import type { ElectronicInvoiceListItem } from "@/core/interfaces/care/billing"
+import {
+  fetchCreditNotePdf,
+  useCreateCreditNote,
+  useGetCreditNotes,
+} from "@/core/hooks/care/billing/useElectronicCreditNotes"
+import type { ElectronicCreditNote, ElectronicInvoiceListItem } from "@/core/interfaces/care/billing"
 import { formatDateTime } from "@/core/utils/date"
 import { formatPersonName } from "@/core/utils/displayText"
 import {
   CheckCircleOutlined,
-  ClockCircleOutlined,
   CloseCircleOutlined,
-  CodeOutlined,
+  DisconnectOutlined,
   DollarOutlined,
   FilePdfOutlined,
   SendOutlined,
@@ -21,14 +25,13 @@ import {
   Button,
   Col,
   ConfigProvider,
-  DatePicker,
   Form,
   Input,
   InputNumber,
   Popconfirm,
   Row,
   Segmented,
-  Select,
+  Skeleton,
   Space,
   Table,
   Tag,
@@ -37,35 +40,26 @@ import {
 } from "antd"
 import type { ColumnsType } from "antd/es/table"
 import dayjs from "dayjs"
-import { useEffect, useMemo, useRef, useState } from "react"
-import CreditNoteItems, { fullSelection, lineRoom, type LineRoom } from "./creditNoteItems"
-import { MOCK_NEXT_NUMBER, MOCK_PREFIXES, mockCreditNotes, mockInvoiceLines } from "./creditNoteMock"
+import { useEffect, useState } from "react"
 import styles from "./creditNoteModal.module.scss"
-import {
-  CANCELLATION_CONCEPT,
-  CREDIT_NOTE_CONCEPTS,
-  RETURN_CONCEPT,
-  conceptLabel,
-  type CreditNote,
-  type CreditNoteDianStatus,
-  type CreditNoteFormValues,
-  type CreditNoteMode,
-  type LineSelection,
-} from "./types"
+import type { CreditNoteMode } from "./types"
 
 // El modal del sistema está en z-index 1055 y los desplegables de antd en 1050: sin esto
 // los selects, el calendario y la confirmación se abren detrás del modal.
 const POPUP_Z_INDEX_BASE = 1100
 
-const DIAN_STATUS: Record<CreditNoteDianStatus, { color: string; label: string; icon: React.ReactNode }> = {
+type DianStatus = "approved" | "rejected" | "notSent"
+
+const DIAN_STATUS: Record<DianStatus, { color: string; label: string; icon: React.ReactNode }> = {
   approved: { color: "success", label: "Aprobada", icon: <CheckCircleOutlined /> },
   rejected: { color: "error", label: "Rechazada", icon: <CloseCircleOutlined /> },
-  pending: { color: "default", label: "En proceso", icon: <ClockCircleOutlined /> },
+  notSent: { color: "default", label: "No enviada", icon: <DisconnectOutlined /> },
 }
 
-const MODE_HINT: Record<CreditNoteMode, string> = {
-  value: "Un solo valor sobre la factura: descuentos, rebajas o la devolución de un concepto.",
-  items: "Elija las líneas de la factura y cuánto acreditar de cada una.",
+// Sin stateDian el intento no llegó a la DIAN (falla de comunicación con Facturación Electrónica).
+function dianStatus(n: ElectronicCreditNote): DianStatus {
+  if (n.success) return "approved"
+  return n.stateDian ? "rejected" : "notSent"
 }
 
 const copInput = {
@@ -74,7 +68,9 @@ const copInput = {
   parser: (value?: string) => Number((value ?? "").replace(/[^\d]/g, "")) || 0,
 }
 
-const qty = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 2 })
+interface CreditNoteFormValues {
+  amount: number | null
+}
 
 interface CreditNoteModalProps {
   invoice: ElectronicInvoiceListItem | null
@@ -90,89 +86,28 @@ export default function CreditNoteModal({ invoice, onClose }: CreditNoteModalPro
   const [current, setCurrent] = useState<ElectronicInvoiceListItem | null>(invoice)
   if (invoice && invoice !== current) setCurrent(invoice)
 
-  const lines = useMemo(() => mockInvoiceLines(), [])
-  const [notes, setNotes] = useState<CreditNote[]>([])
-  const [nextNumber, setNextNumber] = useState(MOCK_NEXT_NUMBER)
-  const [mode, setMode] = useState<CreditNoteMode>("value")
-  const [selections, setSelections] = useState<Record<number, LineSelection>>({})
+  const summaryQuery = useGetCreditNotes(invoice?.id ?? null)
+  const summary = summaryQuery.data
+  const createCreditNote = useCreateCreditNote()
+  const emitting = createCreditNote.isPending
+
   const [confirmOpen, setConfirmOpen] = useState(false)
-  const [emitting, setEmitting] = useState(false)
+  const [openingPdf, setOpeningPdf] = useState<number | null>(null)
 
-  const approved = notes.filter((n) => n.dianStatus === "approved")
-  const invoiceTotal = lines.reduce((sum, l) => sum + l.subtotal, 0)
-  const credited = approved.reduce((sum, n) => sum + n.amount, 0)
-  const balance = Math.max(invoiceTotal - credited, 0)
-  const fullyCredited = balance === 0
-  // La anulación solo aplica sobre la factura completa, sin notas aprobadas antes.
-  const canCancel = credited === 0
-
-  // Lo que queda por acreditar de cada línea según las notas por ítems ya aprobadas.
-  const rooms = useMemo(() => {
-    const creditedByLine = new Map<number, { amount: number; quantity: number }>()
-    for (const n of approved) {
-      for (const l of n.lines) {
-        const prev = creditedByLine.get(l.lineIndex) ?? { amount: 0, quantity: 0 }
-        creditedByLine.set(l.lineIndex, {
-          amount: prev.amount + l.amount,
-          quantity: prev.quantity + (l.quantity ?? 0),
-        })
-      }
-    }
-    return new Map<number, LineRoom>(lines.map((l) => [l.index, lineRoom(l, creditedByLine.get(l.index))]))
-    // `approved` se deriva de `notes`.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lines, notes])
-
-  const conceptCode = Form.useWatch("conceptCode", form)
-  const isCancellation = conceptCode === CANCELLATION_CONCEPT
-  const byQuantity = conceptCode === RETURN_CONCEPT
-  const prefix = Form.useWatch("prefix", form) ?? MOCK_PREFIXES[0]
-  const valueAmount = Form.useWatch("amount", form)
-
-  const itemsTotal = Object.values(selections).reduce((sum, s) => sum + s.amount, 0)
-  const noteAmount = mode === "items" ? itemsTotal : (valueAmount ?? 0)
+  const notes = summary?.creditNotes ?? []
+  const balance = summary?.balance ?? 0
+  const fullyCredited = !!summary && balance <= 0
+  const nextNum =
+    summary?.nextPrefix && summary.nextNumber !== null ? `${summary.nextPrefix}${summary.nextNumber}` : null
+  const noteAmount = Form.useWatch("amount", form) ?? 0
 
   useEffect(() => {
     if (!invoice) return
-    setNotes(mockCreditNotes(invoice.id, invoice.invoiceNum))
-    setNextNumber(MOCK_NEXT_NUMBER)
-    setMode("value")
-    setSelections({})
     setConfirmOpen(false)
     form.resetFields()
     // Se reinicia solo al abrir otra factura.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [invoice?.id])
-
-  // El motivo cambia qué se edita en las líneas:
-  // - Anulación: todas las líneas completas, en el modo por ítems y sin edición.
-  // - Devolución: cantidades. Los demás: valores. Al cambiar, lo marcado vuelve a "todo".
-  const previousConcept = useRef<string | undefined>(undefined)
-  useEffect(() => {
-    const previous = previousConcept.current
-    previousConcept.current = conceptCode
-    if (previous === conceptCode) return
-
-    if (isCancellation) {
-      setMode("items")
-      setSelections(
-        Object.fromEntries(lines.map((l) => [l.index, fullSelection(rooms.get(l.index)!, false, l.unitPrice)])),
-      )
-      return
-    }
-    if (previous === CANCELLATION_CONCEPT) {
-      setSelections({})
-      return
-    }
-    setSelections((prev) =>
-      Object.fromEntries(
-        Object.keys(prev).map((key) => {
-          const line = lines[Number(key)]
-          return [key, fullSelection(rooms.get(line.index)!, byQuantity, line.unitPrice)]
-        }),
-      ),
-    )
-  }, [conceptCode, isCancellation, byQuantity, lines, rooms])
 
   const requestEmit = async () => {
     try {
@@ -180,118 +115,73 @@ export default function CreditNoteModal({ invoice, onClose }: CreditNoteModalPro
     } catch {
       return // Los errores quedan marcados en el formulario.
     }
-    if (mode === "items") {
-      const chosen = Object.values(selections)
-      if (chosen.length === 0) return void messageApi.warning("Seleccione al menos un ítem de la factura")
-      if (chosen.some((s) => s.amount <= 0))
-        return void messageApi.warning(
-          byQuantity ? "Hay ítems marcados sin unidades a devolver" : "Hay ítems marcados con valor en cero",
-        )
-      if (itemsTotal > balance)
-        return void messageApi.warning(`El total supera el saldo de la factura (${formatCOP(balance)})`)
-    }
+    if (!nextNum) return void messageApi.warning("No hay una resolución de facturación electrónica activa")
     setConfirmOpen(true)
   }
 
-  // VISTA PREVIA: simula la emisión y agrega la nota solo en pantalla.
-  const emit = () => {
-    const values = form.getFieldsValue()
-    const noteLines =
-      mode === "items"
-        ? Object.entries(selections).map(([key, s]) => {
-            const line = lines[Number(key)]
-            return {
-              lineIndex: line.index,
-              code: line.code,
-              description: line.description,
-              quantity: s.quantity,
-              amount: s.amount,
-            }
-          })
-        : []
-    const number = nextNumber
+  const emit = async () => {
+    if (!current) return
     setConfirmOpen(false)
-    setEmitting(true)
-    window.setTimeout(() => {
-      setNotes((prev) => [
-        {
-          id: Date.now(),
-          prefix: values.prefix,
-          number,
-          issuedAt: values.issueDate.format("YYYY-MM-DDTHH:mm:ss"),
-          conceptCode: values.conceptCode,
-          mode,
-          amount: noteAmount,
-          note: values.note?.trim() || null,
-          dianStatus: "approved",
-          lines: noteLines,
-        },
-        ...prev,
-      ])
-      setNextNumber((n) => n + 1)
-      setEmitting(false)
-      setSelections({})
-      setMode("value")
-      form.resetFields()
-      messageApi.success(`Nota crédito ${values.prefix}${number} emitida (vista previa, no se envió a la DIAN)`)
-    }, 900)
+    try {
+      const note = await createCreditNote.mutateAsync({ invoiceId: current.id, amount: noteAmount })
+      if (note.success) {
+        form.resetFields()
+        messageApi.success(`Nota crédito ${note.creditNoteNum} aprobada por la DIAN`)
+      } else {
+        messageApi.error({
+          content: `Nota crédito ${note.creditNoteNum} no aprobada: ${note.errorMessage ?? "sin detalle"}`,
+          duration: 8,
+        })
+      }
+    } catch (e) {
+      messageApi.error((e as Error).message || "No se pudo emitir la nota crédito")
+    }
   }
 
-  const notAvailableYet = () => messageApi.info("Disponible cuando se conecte el backend de notas crédito")
+  // La pestaña se abre antes de pedir el PDF: si se abre después del await, el navegador
+  // la bloquea como ventana emergente.
+  const openPdf = async (n: ElectronicCreditNote) => {
+    const tab = window.open("", "_blank")
+    setOpeningPdf(n.id)
+    try {
+      const pdf = await fetchCreditNotePdf(n.id)
+      const binary = atob(pdf.base64)
+      const bytes = new Uint8Array(binary.length)
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+      const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }))
+      if (tab) tab.location.href = url
+      else window.open(url, "_blank")
+    } catch (e) {
+      tab?.close()
+      messageApi.error((e as Error).message || "No se pudo abrir el PDF")
+    } finally {
+      setOpeningPdf(null)
+    }
+  }
 
-  const columns: ColumnsType<CreditNote> = [
+  const columns: ColumnsType<ElectronicCreditNote> = [
     {
       title: "Nota",
       key: "number",
-      width: 150,
+      width: 170,
       render: (_, n) => (
         <span className={cellStyles.stack}>
-          <span className={`${cellStyles.personName} ${cellStyles.tabular}`}>
-            {n.prefix}
-            {n.number}
-          </span>
-          <span className={cellStyles.personDetail}>{formatDateTime(n.issuedAt)}</span>
+          <span className={`${cellStyles.personName} ${cellStyles.tabular}`}>{n.creditNoteNum}</span>
+          <span className={cellStyles.personDetail}>{formatDateTime(n.createdAt)}</span>
         </span>
       ),
-    },
-    {
-      title: "Motivo",
-      key: "concept",
-      render: (_, n) => (
-        <span className={cellStyles.stack}>
-          <span className={styles.conceptCell}>{conceptLabel(n.conceptCode)}</span>
-          {n.note && (
-            <Tooltip title={n.note}>
-              <span className={`${cellStyles.personDetail} ${styles.noteCell}`}>{n.note}</span>
-            </Tooltip>
-          )}
-        </span>
-      ),
-    },
-    {
-      title: "Tipo",
-      key: "mode",
-      width: 100,
-      render: (_, n) =>
-        n.mode === "items" ? (
-          <span className={styles.modeCell}>
-            {n.lines.length} {n.lines.length === 1 ? "ítem" : "ítems"}
-          </span>
-        ) : (
-          <span className={cellStyles.personDetail}>Por valor</span>
-        ),
     },
     {
       title: "DIAN",
       key: "dian",
-      width: 120,
       render: (_, n) => {
-        const s = DIAN_STATUS[n.dianStatus]
-        return (
+        const s = DIAN_STATUS[dianStatus(n)]
+        const tag = (
           <Tag color={s.color} icon={s.icon} style={{ marginInlineEnd: 0 }}>
             {s.label}
           </Tag>
         )
+        return n.errorMessage ? <Tooltip title={n.errorMessage}>{tag}</Tooltip> : tag
       },
     },
     {
@@ -304,51 +194,24 @@ export default function CreditNoteModal({ invoice, onClose }: CreditNoteModalPro
     {
       title: <span className="visually-hidden">Documentos</span>,
       key: "docs",
-      width: 84,
+      width: 56,
       align: "right",
-      render: (_, n) => (
-        <span className={cellStyles.actions} style={{ opacity: 1 }}>
-          <Tooltip title="Ver PDF">
-            <Button
-              type="text"
-              icon={<FilePdfOutlined />}
-              aria-label={`Ver PDF de la nota ${n.prefix}${n.number}`}
-              onClick={notAvailableYet}
-            />
-          </Tooltip>
-          <Tooltip title="Descargar JSON enviado">
-            <Button
-              type="text"
-              icon={<CodeOutlined />}
-              aria-label={`Descargar JSON de la nota ${n.prefix}${n.number}`}
-              onClick={notAvailableYet}
-            />
-          </Tooltip>
-        </span>
-      ),
+      render: (_, n) =>
+        n.hasPdf ? (
+          <span className={cellStyles.actions} style={{ opacity: 1 }}>
+            <Tooltip title="Ver PDF">
+              <Button
+                type="text"
+                icon={<FilePdfOutlined />}
+                loading={openingPdf === n.id}
+                aria-label={`Ver PDF de la nota ${n.creditNoteNum}`}
+                onClick={() => openPdf(n)}
+              />
+            </Tooltip>
+          </span>
+        ) : null,
     },
   ]
-
-  const conceptOptions = useMemo(
-    () =>
-      CREDIT_NOTE_CONCEPTS.map((c) => {
-        const disabled = c.code === CANCELLATION_CONCEPT && !canCancel
-        return {
-          value: c.code,
-          disabled,
-          label: (
-            <span className={styles.conceptOption}>
-              <span className={styles.conceptCode}>{c.code}</span>
-              <span>{c.label}</span>
-              {disabled && <span className={styles.conceptHint}>La factura ya tiene notas</span>}
-            </span>
-          ),
-        }
-      }),
-    [canCancel],
-  )
-
-  const isItems = mode === "items"
 
   return (
     <ConfigProvider theme={{ token: { zIndexPopupBase: POPUP_Z_INDEX_BASE } }}>
@@ -356,11 +219,11 @@ export default function CreditNoteModal({ invoice, onClose }: CreditNoteModalPro
       <Modal
         open={!!invoice}
         onClose={onClose}
-        size={isItems ? "xl" : "lg"}
+        size="lg"
         title={current ? `Nota crédito · Factura ${current.invoiceNum}` : ""}
         footer={
           <div className={styles.footer}>
-            <span className={styles.previewNote}>Vista previa con datos de ejemplo</span>
+            <span />
             <Space>
               <Button onClick={onClose} disabled={emitting}>
                 Cerrar
@@ -371,10 +234,8 @@ export default function CreditNoteModal({ invoice, onClose }: CreditNoteModalPro
                 title="¿Emitir la nota crédito?"
                 description={
                   <span className={styles.confirmText}>
-                    Se enviará a la DIAN la nota {prefix}
-                    {nextNumber} por {formatCOP(noteAmount)}
-                    {isItems && ` (${Object.keys(selections).length} ítems)`}. Una vez aprobada no se puede
-                    deshacer.
+                    Se enviará a la DIAN la nota {nextNum} por {formatCOP(noteAmount)}. Una vez aprobada no se
+                    puede deshacer.
                   </span>
                 }
                 okText="Emitir"
@@ -387,7 +248,7 @@ export default function CreditNoteModal({ invoice, onClose }: CreditNoteModalPro
                   icon={<SendOutlined />}
                   onClick={requestEmit}
                   loading={emitting}
-                  disabled={fullyCredited}
+                  disabled={!summary || fullyCredited}
                 >
                   Emitir nota crédito
                 </Button>
@@ -398,6 +259,15 @@ export default function CreditNoteModal({ invoice, onClose }: CreditNoteModalPro
       >
         {current && (
           <div className={styles.body}>
+            {summaryQuery.isError && (
+              <Alert
+                type="error"
+                showIcon
+                title="No se pudo cargar la información de notas crédito"
+                description={(summaryQuery.error as Error).message}
+              />
+            )}
+
             <dl className={styles.summary}>
               <div className={styles.fact}>
                 <dt>Factura</dt>
@@ -413,12 +283,12 @@ export default function CreditNoteModal({ invoice, onClose }: CreditNoteModalPro
               </div>
               <div className={styles.fact}>
                 <dt>Valor factura</dt>
-                <dd className={cellStyles.tabular}>{formatCOP(invoiceTotal)}</dd>
-                <dd className={styles.factDetail}>Acreditado {formatCOP(credited)}</dd>
+                <dd className={cellStyles.tabular}>{summary ? formatCOP(summary.invoiceAmount) : "—"}</dd>
+                <dd className={styles.factDetail}>Acreditado {formatCOP(summary?.creditedAmount ?? 0)}</dd>
               </div>
               <div className={`${styles.fact} ${styles.factBalance}`}>
                 <dt>Saldo por acreditar</dt>
-                <dd className={cellStyles.tabular}>{formatCOP(balance)}</dd>
+                <dd className={cellStyles.tabular}>{summary ? formatCOP(balance) : "—"}</dd>
               </div>
             </dl>
 
@@ -428,22 +298,25 @@ export default function CreditNoteModal({ invoice, onClose }: CreditNoteModalPro
                   Nueva nota crédito
                 </h3>
                 {!fullyCredited && (
-                  <Tooltip title={isCancellation ? "La anulación siempre acredita todos los ítems" : undefined}>
-                    <Segmented<CreditNoteMode>
-                      value={mode}
-                      onChange={setMode}
-                      disabled={isCancellation}
-                      options={[
-                        { value: "value", label: "Por valor", icon: <DollarOutlined /> },
-                        { value: "items", label: "Por ítems", icon: <UnorderedListOutlined /> },
-                      ]}
-                      aria-label="Cómo acreditar"
-                    />
-                  </Tooltip>
+                  <Segmented<CreditNoteMode>
+                    value="value"
+                    options={[
+                      { value: "value", label: "Por valor", icon: <DollarOutlined /> },
+                      {
+                        value: "items",
+                        label: <Tooltip title="Próximamente">Por ítems</Tooltip>,
+                        icon: <UnorderedListOutlined />,
+                        disabled: true,
+                      },
+                    ]}
+                    aria-label="Cómo acreditar"
+                  />
                 )}
               </div>
 
-              {fullyCredited ? (
+              {summaryQuery.isLoading ? (
+                <Skeleton active paragraph={{ rows: 3 }} />
+              ) : fullyCredited ? (
                 <Alert
                   type="info"
                   showIcon
@@ -453,129 +326,75 @@ export default function CreditNoteModal({ invoice, onClose }: CreditNoteModalPro
               ) : (
                 <>
                   <p className={styles.modeHint}>
-                    {isCancellation
-                      ? "La anulación acredita la factura completa: se envían todas sus líneas por su valor total."
-                      : MODE_HINT[mode]}
+                    Un solo valor sobre la factura: descuentos, rebajas o la devolución de un concepto.
                   </p>
                   <Form<CreditNoteFormValues>
                     form={form}
                     layout="vertical"
                     requiredMark
-                    initialValues={{
-                      prefix: MOCK_PREFIXES[0],
-                      issueDate: dayjs(),
-                      amount: null,
-                    }}
+                    initialValues={{ amount: null }}
                     className={styles.form}
+                    disabled={emitting}
                   >
                     <Row gutter={16}>
-                      <Col xs={12} sm={isItems ? 4 : 6}>
-                        <Form.Item
-                          name="prefix"
-                          label="Prefijo"
-                          rules={[{ required: true, message: "Seleccione el prefijo" }]}
-                        >
-                          <Select options={MOCK_PREFIXES.map((p) => ({ value: p, label: p }))} />
-                        </Form.Item>
-                      </Col>
-                      <Col xs={12} sm={isItems ? 4 : 6}>
-                        <Form.Item label="Número">
+                      <Col xs={12} sm={6}>
+                        <Form.Item label="Prefijo">
                           <Input
-                            value={`${prefix}${nextNumber}`}
+                            value={summary?.nextPrefix ?? "—"}
                             readOnly
                             tabIndex={-1}
                             className={styles.readonly}
                           />
                         </Form.Item>
                       </Col>
-                      <Col xs={24} sm={isItems ? 6 : 12}>
+                      <Col xs={12} sm={6}>
                         <Form.Item
-                          name="issueDate"
-                          label="Fecha de la nota"
-                          rules={[{ required: true, message: "Seleccione la fecha" }]}
+                          label="Número"
+                          tooltip="Consecutivo compartido con las facturas. Se asigna al emitir."
                         >
-                          <DatePicker
-                            format="DD/MM/YYYY"
-                            style={{ width: "100%" }}
-                            allowClear={false}
-                            // No puede ser posterior a hoy ni anterior a la factura.
-                            disabledDate={(d) =>
-                              d.isAfter(dayjs(), "day") || d.isBefore(dayjs(current.createdAt), "day")
-                            }
+                          <Input value={nextNum ?? "—"} readOnly tabIndex={-1} className={styles.readonly} />
+                        </Form.Item>
+                      </Col>
+                      <Col xs={24} sm={12}>
+                        <Form.Item label="Fecha de la nota">
+                          <Input
+                            value={dayjs().format("DD/MM/YYYY")}
+                            readOnly
+                            tabIndex={-1}
+                            className={styles.readonly}
                           />
                         </Form.Item>
                       </Col>
 
-                      <Col xs={24} sm={isItems ? 10 : 24}>
+                      <Col xs={24} sm={12}>
                         <Form.Item
-                          name="conceptCode"
-                          label="Motivo de la nota"
-                          rules={[{ required: true, message: "Seleccione el motivo" }]}
-                          extra={
-                            isItems && byQuantity
-                              ? "Devolución: indique las unidades devueltas de cada ítem."
-                              : undefined
-                          }
-                        >
-                          <Select placeholder="Seleccione el motivo DIAN" options={conceptOptions} />
-                        </Form.Item>
-                      </Col>
-
-                      {isItems ? (
-                        <Col span={24}>
-                          <div className={styles.itemsBlock}>
-                            <CreditNoteItems
-                              lines={lines}
-                              rooms={rooms}
-                              selections={selections}
-                              onChange={setSelections}
-                              byQuantity={byQuantity}
-                              locked={isCancellation}
-                              balance={balance}
-                            />
-                          </div>
-                        </Col>
-                      ) : (
-                        <Col xs={24} sm={12}>
-                          <Form.Item
-                            name="amount"
-                            label="Valor a acreditar"
-                            extra={`Máximo ${formatCOP(balance)}`}
-                            rules={[
-                              { required: true, message: "Ingrese el valor" },
-                              {
-                                validator: (_, v: number | null) =>
-                                  v === null || v === undefined || (v > 0 && v <= balance)
-                                    ? Promise.resolve()
-                                    : Promise.reject(
-                                        new Error(
-                                          v <= 0
-                                            ? "El valor debe ser mayor a cero"
-                                            : `No puede superar el saldo de ${formatCOP(balance)}`,
-                                        ),
+                          name="amount"
+                          label="Valor a acreditar"
+                          extra={`Máximo ${formatCOP(balance)}`}
+                          style={{ marginBottom: 0 }}
+                          rules={[
+                            { required: true, message: "Ingrese el valor" },
+                            {
+                              validator: (_, v: number | null) =>
+                                v === null || v === undefined || (v > 0 && v <= balance)
+                                  ? Promise.resolve()
+                                  : Promise.reject(
+                                      new Error(
+                                        v <= 0
+                                          ? "El valor debe ser mayor a cero"
+                                          : `No puede superar el saldo de ${formatCOP(balance)}`,
                                       ),
-                              },
-                            ]}
-                          >
-                            <InputNumber<number>
-                              style={{ width: "100%" }}
-                              min={0}
-                              precision={0}
-                              placeholder="$ 0"
-                              className={cellStyles.tabular}
-                              {...copInput}
-                            />
-                          </Form.Item>
-                        </Col>
-                      )}
-
-                      <Col span={24}>
-                        <Form.Item name="note" label="Nota" style={{ marginBottom: 0 }}>
-                          <Input.TextArea
-                            rows={2}
-                            maxLength={500}
-                            showCount
-                            placeholder="Detalle que verá la EPS en la nota crédito (opcional)"
+                                    ),
+                            },
+                          ]}
+                        >
+                          <InputNumber<number>
+                            style={{ width: "100%" }}
+                            min={0}
+                            precision={0}
+                            placeholder="$ 0"
+                            className={cellStyles.tabular}
+                            {...copInput}
                           />
                         </Form.Item>
                       </Col>
@@ -590,45 +409,28 @@ export default function CreditNoteModal({ invoice, onClose }: CreditNoteModalPro
                 Notas crédito de esta factura
                 {notes.length > 0 && <span className={styles.sectionCount}>{notes.length}</span>}
               </h3>
-              <Table<CreditNote>
+              <Table<ElectronicCreditNote>
                 className={styles.history}
                 size="small"
                 rowKey="id"
                 columns={columns}
                 dataSource={notes}
+                loading={summaryQuery.isLoading}
                 pagination={false}
-                scroll={{ x: 720 }}
-                expandable={{
-                  rowExpandable: (n) => n.mode === "items",
-                  expandedRowRender: (n) => (
-                    <ul className={styles.noteLines}>
-                      {n.lines.map((l) => (
-                        <li key={l.lineIndex}>
-                          <span className={styles.noteLineName}>
-                            <span className={styles.noteLineCode}>{l.code}</span> {l.description}
-                          </span>
-                          <span className={styles.noteLineFigures}>
-                            {l.quantity !== null && <span>{qty.format(l.quantity)} und.</span>}
-                            <strong>{formatCOP(l.amount)}</strong>
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  ),
-                }}
+                scroll={{ x: 520 }}
                 locale={{
                   emptyText: <span className={styles.empty}>Esta factura aún no tiene notas crédito.</span>,
                 }}
                 summary={() =>
                   notes.length > 0 ? (
                     <Table.Summary.Row className={styles.totalRow}>
-                      <Table.Summary.Cell index={0} colSpan={5} align="right">
+                      <Table.Summary.Cell index={0} colSpan={2} align="right">
                         Total acreditado
                       </Table.Summary.Cell>
-                      <Table.Summary.Cell index={5} align="right">
-                        <span className={cellStyles.tabular}>{formatCOP(credited)}</span>
+                      <Table.Summary.Cell index={2} align="right">
+                        <span className={cellStyles.tabular}>{formatCOP(summary?.creditedAmount ?? 0)}</span>
                       </Table.Summary.Cell>
-                      <Table.Summary.Cell index={6} />
+                      <Table.Summary.Cell index={3} />
                     </Table.Summary.Row>
                   ) : null
                 }
