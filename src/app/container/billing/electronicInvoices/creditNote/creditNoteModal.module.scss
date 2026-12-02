@@ -313,3 +313,18 @@
   max-width: 280px;
   font-variant-numeric: tabular-nums;
 }
+
+// Visor del PDF de una nota crédito (mismo alto que el visor de la factura).
+.pdfState {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 75vh;
+}
+
+.pdfFrame {
+  display: block;
+  width: 100%;
+  height: 75vh;
+  border: none;
+}

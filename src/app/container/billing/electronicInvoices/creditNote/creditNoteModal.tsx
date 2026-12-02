@@ -4,8 +4,8 @@ import Modal from "@/components/modal"
 import { formatCOP, formatDocument } from "@/components/dataTable/cells"
 import cellStyles from "@/components/dataTable/dataTable.module.scss"
 import {
-  fetchCreditNotePdf,
   useCreateCreditNote,
+  useGetCreditNotePdf,
   useGetCreditNotes,
 } from "@/core/hooks/care/billing/useElectronicCreditNotes"
 import type { ElectronicCreditNote, ElectronicInvoiceListItem } from "@/core/interfaces/care/billing"
@@ -25,6 +25,7 @@ import {
   Button,
   Col,
   ConfigProvider,
+  Empty,
   Form,
   Input,
   InputNumber,
@@ -33,6 +34,7 @@ import {
   Segmented,
   Skeleton,
   Space,
+  Spin,
   Table,
   Tag,
   Tooltip,
@@ -92,7 +94,9 @@ export default function CreditNoteModal({ invoice, onClose }: CreditNoteModalPro
   const emitting = createCreditNote.isPending
 
   const [confirmOpen, setConfirmOpen] = useState(false)
-  const [openingPdf, setOpeningPdf] = useState<number | null>(null)
+  // Nota cuyo PDF se ve en el visor, que se abre encima de este modal.
+  const [pdfNote, setPdfNote] = useState<ElectronicCreditNote | null>(null)
+  const pdfQuery = useGetCreditNotePdf(pdfNote?.id ?? null)
 
   const notes = summary?.creditNotes ?? []
   const balance = summary?.balance ?? 0
@@ -138,25 +142,10 @@ export default function CreditNoteModal({ invoice, onClose }: CreditNoteModalPro
     }
   }
 
-  // La pestaña se abre antes de pedir el PDF: si se abre después del await, el navegador
-  // la bloquea como ventana emergente.
-  const openPdf = async (n: ElectronicCreditNote) => {
-    const tab = window.open("", "_blank")
-    setOpeningPdf(n.id)
-    try {
-      const pdf = await fetchCreditNotePdf(n.id)
-      const binary = atob(pdf.base64)
-      const bytes = new Uint8Array(binary.length)
-      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
-      const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }))
-      if (tab) tab.location.href = url
-      else window.open(url, "_blank")
-    } catch (e) {
-      tab?.close()
-      messageApi.error((e as Error).message || "No se pudo abrir el PDF")
-    } finally {
-      setOpeningPdf(null)
-    }
+  // Los dos modales escuchan Escape en el documento: con el visor abierto, Escape solo
+  // debe cerrar el visor y no también la nota crédito.
+  const closeCreditNote = () => {
+    if (!pdfNote) onClose()
   }
 
   const columns: ColumnsType<ElectronicCreditNote> = [
@@ -203,9 +192,8 @@ export default function CreditNoteModal({ invoice, onClose }: CreditNoteModalPro
               <Button
                 type="text"
                 icon={<FilePdfOutlined />}
-                loading={openingPdf === n.id}
                 aria-label={`Ver PDF de la nota ${n.creditNoteNum}`}
-                onClick={() => openPdf(n)}
+                onClick={() => setPdfNote(n)}
               />
             </Tooltip>
           </span>
@@ -218,7 +206,7 @@ export default function CreditNoteModal({ invoice, onClose }: CreditNoteModalPro
       {contextHolder}
       <Modal
         open={!!invoice}
-        onClose={onClose}
+        onClose={closeCreditNote}
         size="lg"
         title={current ? `Nota crédito · Factura ${current.invoiceNum}` : ""}
         footer={
@@ -437,6 +425,31 @@ export default function CreditNoteModal({ invoice, onClose }: CreditNoteModalPro
               />
             </section>
           </div>
+        )}
+      </Modal>
+
+      {/* Va fuera del modal de la nota y después de él: dentro quedaría recortado por el
+          transform de su animación. Mismo z-index, así que el último en el DOM queda encima. */}
+      <Modal
+        open={!!pdfNote}
+        onClose={() => setPdfNote(null)}
+        title={pdfNote ? `Nota crédito ${pdfNote.creditNoteNum}` : ""}
+        size="xl"
+      >
+        {pdfQuery.isLoading ? (
+          <div className={styles.pdfState}>
+            <Spin size="large" />
+          </div>
+        ) : pdfQuery.isError ? (
+          <Empty description={(pdfQuery.error as Error).message || "No se pudo cargar el PDF"} />
+        ) : (
+          pdfQuery.data && (
+            <iframe
+              src={`data:application/pdf;base64,${pdfQuery.data.base64}`}
+              title={`Nota crédito ${pdfQuery.data.invoiceNum}`}
+              className={styles.pdfFrame}
+            />
+          )
         )}
       </Modal>
     </ConfigProvider>

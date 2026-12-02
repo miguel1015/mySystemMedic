@@ -43,6 +43,14 @@ export function useCreateCreditNote() {
   })
 }
 
-export function fetchCreditNotePdf(creditNoteId: number) {
-  return request<ElectronicInvoicePdf>(ENDPOINTS.ELECTRONIC_INVOICE.CREDIT_NOTE_PDF(creditNoteId))
+// PDF de una nota crédito en Base64. Solo se pide al abrir la vista previa.
+export function useGetCreditNotePdf(creditNoteId?: number | null) {
+  return useQuery({
+    queryKey: ["electronic-invoices", "credit-note-pdf", creditNoteId],
+    queryFn: () =>
+      request<ElectronicInvoicePdf>(ENDPOINTS.ELECTRONIC_INVOICE.CREDIT_NOTE_PDF(creditNoteId!)),
+    enabled: !!creditNoteId,
+    retry: false,
+    staleTime: Infinity,
+  })
 }
