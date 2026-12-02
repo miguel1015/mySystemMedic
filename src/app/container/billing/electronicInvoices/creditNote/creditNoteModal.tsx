@@ -5,49 +5,52 @@ import { formatCOP, formatDocument } from "@/components/dataTable/cells"
 import cellStyles from "@/components/dataTable/dataTable.module.scss"
 import {
   useCreateCreditNote,
+  useCreateCreditNoteItems,
   useGetCreditNotePdf,
   useGetCreditNotes,
 } from "@/core/hooks/care/billing/useElectronicCreditNotes"
-import type { ElectronicCreditNote, ElectronicInvoiceListItem } from "@/core/interfaces/care/billing"
+import type {
+  ElectronicCreditNote,
+  ElectronicCreditNoteKind,
+  ElectronicCreditNoteLine,
+  ElectronicInvoiceListItem,
+} from "@/core/interfaces/care/billing"
 import { formatDateTime } from "@/core/utils/date"
 import { formatPersonName } from "@/core/utils/displayText"
 import {
+  ArrowRightOutlined,
   CheckCircleOutlined,
   CloseCircleOutlined,
   DisconnectOutlined,
-  DollarOutlined,
+  ExclamationCircleOutlined,
   FilePdfOutlined,
+  InfoCircleOutlined,
+  QuestionCircleOutlined,
   SendOutlined,
+  StopOutlined,
   UnorderedListOutlined,
 } from "@ant-design/icons"
 import {
   Alert,
   Button,
-  Col,
   ConfigProvider,
   Empty,
-  Form,
-  Input,
-  InputNumber,
   Popconfirm,
-  Row,
   Segmented,
   Skeleton,
-  Space,
   Spin,
-  Table,
   Tag,
   Tooltip,
   message,
 } from "antd"
-import type { ColumnsType } from "antd/es/table"
 import dayjs from "dayjs"
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
+import CreditNoteItems, { lineRoom } from "./creditNoteItems"
 import styles from "./creditNoteModal.module.scss"
-import type { CreditNoteMode } from "./types"
+import type { CreditNoteMode, LineSelection } from "./types"
 
 // El modal del sistema está en z-index 1055 y los desplegables de antd en 1050: sin esto
-// los selects, el calendario y la confirmación se abren detrás del modal.
+// la confirmación y los tooltips se abren detrás del modal.
 const POPUP_Z_INDEX_BASE = 1100
 
 type DianStatus = "approved" | "rejected" | "notSent"
@@ -58,21 +61,33 @@ const DIAN_STATUS: Record<DianStatus, { color: string; label: string; icon: Reac
   notSent: { color: "default", label: "No enviada", icon: <DisconnectOutlined /> },
 }
 
+const KIND_LABEL: Record<ElectronicCreditNoteKind, string> = {
+  Annulment: "Anulación",
+  Items: "Por ítems",
+  Value: "Por valor",
+}
+
 // Sin stateDian el intento no llegó a la DIAN (falla de comunicación con Facturación Electrónica).
 function dianStatus(n: ElectronicCreditNote): DianStatus {
   if (n.success) return "approved"
   return n.stateDian ? "rejected" : "notSent"
 }
 
-const copInput = {
-  formatter: (value?: string | number) =>
-    value === undefined || value === "" ? "" : `$ ${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, "."),
-  parser: (value?: string) => Number((value ?? "").replace(/[^\d]/g, "")) || 0,
+function DianTag({ note }: { note: ElectronicCreditNote }) {
+  const s = DIAN_STATUS[dianStatus(note)]
+  const tag = (
+    <Tag color={s.color} icon={s.icon} className={styles.tag}>
+      {s.label}
+    </Tag>
+  )
+  return note.errorMessage ? <Tooltip title={note.errorMessage}>{tag}</Tooltip> : tag
 }
 
-interface CreditNoteFormValues {
-  amount: number | null
-}
+// Líneas con varias unidades enteras se devuelven por unidades; las demás se acreditan por valor.
+const byQuantity = (l: { quantity: number }) => l.quantity > 1 && Number.isInteger(l.quantity)
+
+const roomOf = (l: ElectronicCreditNoteLine) =>
+  lineRoom(l, { amount: l.creditedAmount, quantity: l.creditedQuantity })
 
 interface CreditNoteModalProps {
   invoice: ElectronicInvoiceListItem | null
@@ -80,7 +95,6 @@ interface CreditNoteModalProps {
 }
 
 export default function CreditNoteModal({ invoice, onClose }: CreditNoteModalProps) {
-  const [form] = Form.useForm<CreditNoteFormValues>()
   const [messageApi, contextHolder] = message.useMessage()
 
   // Se conserva la última factura para que el contenido no desaparezca durante la
@@ -90,8 +104,9 @@ export default function CreditNoteModal({ invoice, onClose }: CreditNoteModalPro
 
   const summaryQuery = useGetCreditNotes(invoice?.id ?? null)
   const summary = summaryQuery.data
-  const createCreditNote = useCreateCreditNote()
-  const emitting = createCreditNote.isPending
+  const createAnnulment = useCreateCreditNote()
+  const createItems = useCreateCreditNoteItems()
+  const emitting = createAnnulment.isPending || createItems.isPending
 
   const [confirmOpen, setConfirmOpen] = useState(false)
   // Nota cuyo PDF se ve en el visor, que se abre encima de este modal.
@@ -100,42 +115,75 @@ export default function CreditNoteModal({ invoice, onClose }: CreditNoteModalPro
 
   const notes = summary?.creditNotes ?? []
   const balance = summary?.balance ?? 0
-  const fullyCredited = !!summary && balance <= 0
+  const voided = summary?.status === "Voided"
+  const partial = summary?.status === "Partial"
+  const canAnnul = !!summary?.canAnnul
+  // La nota que dejó la factura sin saldo: la anulación o la última parcial.
+  // Solo se permite una nota crédito aprobada por factura (anulación o por ítems): con ella
+  // emitida la factura ya no admite otra.
+  const issuedNote = notes.find((n) => n.success) ?? null
+  const canEmit = !!summary && !issuedNote && balance > 0
   const nextNum =
     summary?.nextPrefix && summary.nextNumber !== null ? `${summary.nextPrefix}${summary.nextNumber}` : null
-  const noteAmount = Form.useWatch("amount", form) ?? 0
 
+  const [mode, setMode] = useState<CreditNoteMode>("value")
+  const [selections, setSelections] = useState<Record<number, LineSelection>>({})
+  const itemsMode = mode === "items"
+  const lines = useMemo(() => summary?.lines ?? [], [summary?.lines])
+  const rooms = useMemo(() => new Map(lines.map((l) => [l.index, roomOf(l)] as const)), [lines])
+
+  const selected = Object.entries(selections).map(([index, s]) => ({ index: Number(index), ...s }))
+  const itemsTotal = selected.reduce((sum, s) => sum + s.amount, 0)
+  const itemsValid =
+    selected.length > 0 && itemsTotal > 0 && itemsTotal <= balance && selected.every((s) => s.amount > 0)
+  // Si la nota acredita todo el saldo, la factura queda anulada.
+  const itemsCloseInvoice = itemsValid && itemsTotal >= balance
+
+  // Al abrir otra factura se empieza de cero, en "Anulación".
   useEffect(() => {
     if (!invoice) return
     setConfirmOpen(false)
-    form.resetFields()
-    // Se reinicia solo al abrir otra factura.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [invoice?.id])
+    setSelections({})
+  }, [invoice?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const requestEmit = async () => {
-    try {
-      await form.validateFields()
-    } catch {
-      return // Los errores quedan marcados en el formulario.
-    }
+  useEffect(() => {
+    if (summary) setMode(summary.canAnnul ? "value" : "items")
+  }, [summary?.electronicInvoiceId, summary?.canAnnul]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const requestEmit = () => {
     if (!nextNum) return void messageApi.warning("No hay una resolución de facturación electrónica activa")
     setConfirmOpen(true)
+  }
+
+  const reportResult = (note: ElectronicCreditNote) => {
+    if (!current) return
+    if (!note.success) {
+      messageApi.error({
+        content: `Nota crédito ${note.creditNoteNum} no aprobada: ${note.errorMessage ?? "sin detalle"}`,
+        duration: 8,
+      })
+      return
+    }
+    messageApi.success(
+      note.closesInvoice
+        ? `Factura ${current.invoiceNum} anulada con la nota crédito ${note.creditNoteNum}`
+        : `Nota crédito ${note.creditNoteNum} aprobada por ${formatCOP(note.amount)}`,
+    )
   }
 
   const emit = async () => {
     if (!current) return
     setConfirmOpen(false)
     try {
-      const note = await createCreditNote.mutateAsync({ invoiceId: current.id, amount: noteAmount })
-      if (note.success) {
-        form.resetFields()
-        messageApi.success(`Nota crédito ${note.creditNoteNum} aprobada por la DIAN`)
-      } else {
-        messageApi.error({
-          content: `Nota crédito ${note.creditNoteNum} no aprobada: ${note.errorMessage ?? "sin detalle"}`,
-          duration: 8,
+      if (itemsMode) {
+        const note = await createItems.mutateAsync({
+          invoiceId: current.id,
+          lines: selected.map((s) => ({ index: s.index, quantity: s.quantity, amount: s.amount })),
         })
+        if (note.success) setSelections({})
+        reportResult(note)
+      } else {
+        reportResult(await createAnnulment.mutateAsync({ invoiceId: current.id }))
       }
     } catch (e) {
       messageApi.error((e as Error).message || "No se pudo emitir la nota crédito")
@@ -143,63 +191,36 @@ export default function CreditNoteModal({ invoice, onClose }: CreditNoteModalPro
   }
 
   // Los dos modales escuchan Escape en el documento: con el visor abierto, Escape solo
-  // debe cerrar el visor y no también la nota crédito.
+  // debe cerrar el visor. Mientras se emite tampoco se cierra, para no perder el resultado.
   const closeCreditNote = () => {
-    if (!pdfNote) onClose()
+    if (!pdfNote && !emitting) onClose()
   }
 
-  const columns: ColumnsType<ElectronicCreditNote> = [
-    {
-      title: "Nota",
-      key: "number",
-      width: 170,
-      render: (_, n) => (
-        <span className={cellStyles.stack}>
-          <span className={`${cellStyles.personName} ${cellStyles.tabular}`}>{n.creditNoteNum}</span>
-          <span className={cellStyles.personDetail}>{formatDateTime(n.createdAt)}</span>
-        </span>
-      ),
-    },
-    {
-      title: "DIAN",
-      key: "dian",
-      render: (_, n) => {
-        const s = DIAN_STATUS[dianStatus(n)]
-        const tag = (
-          <Tag color={s.color} icon={s.icon} style={{ marginInlineEnd: 0 }}>
-            {s.label}
-          </Tag>
-        )
-        return n.errorMessage ? <Tooltip title={n.errorMessage}>{tag}</Tooltip> : tag
-      },
-    },
-    {
-      title: "Valor",
-      key: "amount",
-      width: 130,
-      align: "right",
-      render: (_, n) => <span className={cellStyles.tabular}>{formatCOP(n.amount)}</span>,
-    },
-    {
-      title: <span className="visually-hidden">Documentos</span>,
-      key: "docs",
-      width: 56,
-      align: "right",
-      render: (_, n) =>
-        n.hasPdf ? (
-          <span className={cellStyles.actions} style={{ opacity: 1 }}>
-            <Tooltip title="Ver PDF">
-              <Button
-                type="text"
-                icon={<FilePdfOutlined />}
-                aria-label={`Ver PDF de la nota ${n.creditNoteNum}`}
-                onClick={() => setPdfNote(n)}
-              />
-            </Tooltip>
-          </span>
-        ) : null,
-    },
-  ]
+  const pdfButton = (n: ElectronicCreditNote, withLabel = false) =>
+    n.hasPdf ? (
+      <Button
+        type={withLabel ? "default" : "text"}
+        size={withLabel ? "middle" : "small"}
+        icon={<FilePdfOutlined />}
+        aria-label={`Ver PDF de la nota ${n.creditNoteNum}`}
+        onClick={() => setPdfNote(n)}
+      >
+        {withLabel ? "Ver PDF" : null}
+      </Button>
+    ) : null
+
+  const confirmDescription = itemsMode ? (
+    <span className={styles.confirmText}>
+      Se enviará a la DIAN la nota {nextNum} por {formatCOP(itemsTotal)} ({selected.length}{" "}
+      {selected.length === 1 ? "ítem" : "ítems"}).
+      {itemsCloseInvoice ? " Acredita todo el saldo: la factura quedará anulada." : ""} Una vez aprobada no se
+      puede deshacer.
+    </span>
+  ) : (
+    <span className={styles.confirmText}>
+      Se enviará a la DIAN la nota {nextNum} por {formatCOP(balance)}. Una vez aprobada no se puede deshacer.
+    </span>
+  )
 
   return (
     <ConfigProvider theme={{ token: { zIndexPopupBase: POPUP_Z_INDEX_BASE } }}>
@@ -211,37 +232,55 @@ export default function CreditNoteModal({ invoice, onClose }: CreditNoteModalPro
         title={current ? `Nota crédito · Factura ${current.invoiceNum}` : ""}
         footer={
           <div className={styles.footer}>
-            <span />
-            <Space>
-              <Button onClick={onClose} disabled={emitting}>
-                Cerrar
-              </Button>
+            <Button onClick={onClose} disabled={emitting}>
+              {canEmit ? "Cancelar" : "Cerrar"}
+            </Button>
+            {canEmit && (
               <Popconfirm
                 open={confirmOpen}
                 onOpenChange={(open) => !open && setConfirmOpen(false)}
-                title="¿Emitir la nota crédito?"
-                description={
-                  <span className={styles.confirmText}>
-                    Se enviará a la DIAN la nota {nextNum} por {formatCOP(noteAmount)}. Una vez aprobada no se
-                    puede deshacer.
-                  </span>
+                icon={<ExclamationCircleOutlined className={styles.confirmIcon} />}
+                title={
+                  itemsMode
+                    ? itemsCloseInvoice
+                      ? `¿Emitir la nota y anular la factura ${current?.invoiceNum}?`
+                      : "¿Emitir la nota crédito por ítems?"
+                    : `¿Anular la factura ${current?.invoiceNum}?`
                 }
-                okText="Emitir"
+                description={confirmDescription}
+                okText={itemsMode && !itemsCloseInvoice ? "Emitir" : "Sí, anular"}
+                okButtonProps={{ danger: !itemsMode || itemsCloseInvoice }}
                 cancelText="Revisar"
                 onConfirm={emit}
                 placement="topRight"
               >
-                <Button
-                  type="primary"
-                  icon={<SendOutlined />}
-                  onClick={requestEmit}
-                  loading={emitting}
-                  disabled={!summary || fullyCredited}
-                >
-                  Emitir nota crédito
-                </Button>
+                {itemsMode ? (
+                  <Button
+                    type="primary"
+                    icon={<SendOutlined />}
+                    onClick={requestEmit}
+                    loading={emitting}
+                    disabled={!itemsValid}
+                  >
+                    {emitting
+                      ? "Enviando a la DIAN…"
+                      : itemsValid
+                        ? `Emitir nota por ${formatCOP(itemsTotal)}`
+                        : "Emitir nota crédito"}
+                  </Button>
+                ) : (
+                  <Button
+                    type="primary"
+                    danger
+                    icon={<StopOutlined />}
+                    onClick={requestEmit}
+                    loading={emitting}
+                  >
+                    {emitting ? "Enviando a la DIAN…" : "Anular factura"}
+                  </Button>
+                )}
               </Popconfirm>
-            </Space>
+            )}
           </div>
         }
       >
@@ -256,174 +295,222 @@ export default function CreditNoteModal({ invoice, onClose }: CreditNoteModalPro
               />
             )}
 
-            <dl className={styles.summary}>
+            <dl className={styles.invoice}>
               <div className={styles.fact}>
                 <dt>Factura</dt>
                 <dd className={cellStyles.tabular}>{current.invoiceNum}</dd>
                 <dd className={styles.factDetail}>{formatDateTime(current.createdAt)}</dd>
               </div>
-              <div className={styles.fact}>
+              <div className={`${styles.fact} ${styles.factWide}`}>
                 <dt>Paciente</dt>
-                <dd className={styles.factEllipsis} title={formatPersonName(current.patientName)}>
+                <dd className={styles.ellipsis} title={formatPersonName(current.patientName)}>
                   {formatPersonName(current.patientName)}
                 </dd>
                 <dd className={styles.factDetail}>{formatDocument(null, current.patientDocument) || "—"}</dd>
               </div>
               <div className={styles.fact}>
-                <dt>Valor factura</dt>
+                <dt>Valor</dt>
                 <dd className={cellStyles.tabular}>{summary ? formatCOP(summary.invoiceAmount) : "—"}</dd>
-                <dd className={styles.factDetail}>Acreditado {formatCOP(summary?.creditedAmount ?? 0)}</dd>
-              </div>
-              <div className={`${styles.fact} ${styles.factBalance}`}>
-                <dt>Saldo por acreditar</dt>
-                <dd className={cellStyles.tabular}>{summary ? formatCOP(balance) : "—"}</dd>
+                <dd className={styles.factDetail}>
+                  {voided ? "Anulada" : partial ? `Saldo ${formatCOP(balance)}` : "Vigente"}
+                </dd>
               </div>
             </dl>
 
-            <section aria-labelledby="credit-note-form-title">
-              <div className={styles.sectionHead}>
-                <h3 id="credit-note-form-title" className={styles.sectionTitle}>
-                  Nueva nota crédito
-                </h3>
-                {!fullyCredited && (
-                  <Segmented<CreditNoteMode>
-                    value="value"
-                    options={[
-                      { value: "value", label: "Por valor", icon: <DollarOutlined /> },
-                      {
-                        value: "items",
-                        label: <Tooltip title="Próximamente">Por ítems</Tooltip>,
-                        icon: <UnorderedListOutlined />,
-                        disabled: true,
-                      },
-                    ]}
-                    aria-label="Cómo acreditar"
-                  />
-                )}
-              </div>
-
-              {summaryQuery.isLoading ? (
-                <Skeleton active paragraph={{ rows: 3 }} />
-              ) : fullyCredited ? (
-                <Alert
-                  type="info"
-                  showIcon
-                  title="La factura ya fue acreditada en su totalidad"
-                  description="No queda saldo para emitir otra nota crédito."
-                />
-              ) : (
-                <>
-                  <p className={styles.modeHint}>
-                    Un solo valor sobre la factura: descuentos, rebajas o la devolución de un concepto.
-                  </p>
-                  <Form<CreditNoteFormValues>
-                    form={form}
-                    layout="vertical"
-                    requiredMark
-                    initialValues={{ amount: null }}
-                    className={styles.form}
-                    disabled={emitting}
-                  >
-                    <Row gutter={16}>
-                      <Col xs={12} sm={6}>
-                        <Form.Item label="Prefijo">
-                          <Input
-                            value={summary?.nextPrefix ?? "—"}
-                            readOnly
-                            tabIndex={-1}
-                            className={styles.readonly}
-                          />
-                        </Form.Item>
-                      </Col>
-                      <Col xs={12} sm={6}>
-                        <Form.Item
-                          label="Número"
-                          tooltip="Consecutivo compartido con las facturas. Se asigna al emitir."
-                        >
-                          <Input value={nextNum ?? "—"} readOnly tabIndex={-1} className={styles.readonly} />
-                        </Form.Item>
-                      </Col>
-                      <Col xs={24} sm={12}>
-                        <Form.Item label="Fecha de la nota">
-                          <Input
-                            value={dayjs().format("DD/MM/YYYY")}
-                            readOnly
-                            tabIndex={-1}
-                            className={styles.readonly}
-                          />
-                        </Form.Item>
-                      </Col>
-
-                      <Col xs={24} sm={12}>
-                        <Form.Item
-                          name="amount"
-                          label="Valor a acreditar"
-                          extra={`Máximo ${formatCOP(balance)}`}
-                          style={{ marginBottom: 0 }}
-                          rules={[
-                            { required: true, message: "Ingrese el valor" },
-                            {
-                              validator: (_, v: number | null) =>
-                                v === null || v === undefined || (v > 0 && v <= balance)
-                                  ? Promise.resolve()
-                                  : Promise.reject(
-                                      new Error(
-                                        v <= 0
-                                          ? "El valor debe ser mayor a cero"
-                                          : `No puede superar el saldo de ${formatCOP(balance)}`,
-                                      ),
-                                    ),
-                            },
-                          ]}
-                        >
-                          <InputNumber<number>
-                            style={{ width: "100%" }}
-                            min={0}
-                            precision={0}
-                            placeholder="$ 0"
-                            className={cellStyles.tabular}
-                            {...copInput}
-                          />
-                        </Form.Item>
-                      </Col>
-                    </Row>
-                  </Form>
-                </>
-              )}
-            </section>
-
-            <section aria-labelledby="credit-note-history-title">
-              <h3 id="credit-note-history-title" className={styles.sectionTitle}>
-                Notas crédito de esta factura
-                {notes.length > 0 && <span className={styles.sectionCount}>{notes.length}</span>}
-              </h3>
-              <Table<ElectronicCreditNote>
-                className={styles.history}
-                size="small"
-                rowKey="id"
-                columns={columns}
-                dataSource={notes}
-                loading={summaryQuery.isLoading}
-                pagination={false}
-                scroll={{ x: 520 }}
-                locale={{
-                  emptyText: <span className={styles.empty}>Esta factura aún no tiene notas crédito.</span>,
-                }}
-                summary={() =>
-                  notes.length > 0 ? (
-                    <Table.Summary.Row className={styles.totalRow}>
-                      <Table.Summary.Cell index={0} colSpan={2} align="right">
-                        Total acreditado
-                      </Table.Summary.Cell>
-                      <Table.Summary.Cell index={2} align="right">
-                        <span className={cellStyles.tabular}>{formatCOP(summary?.creditedAmount ?? 0)}</span>
-                      </Table.Summary.Cell>
-                      <Table.Summary.Cell index={3} />
-                    </Table.Summary.Row>
-                  ) : null
-                }
+            {summaryQuery.isLoading ? (
+              <Skeleton active paragraph={{ rows: 3 }} />
+            ) : issuedNote ? (
+              <section
+                className={`${styles.note} ${styles.noteDone}`}
+                aria-label="Nota crédito de la factura"
+              >
+                <div className={styles.noteHead}>
+                  <CheckCircleOutlined className={styles.doneIcon} aria-hidden />
+                  <div className={styles.noteHeadText}>
+                    <strong>{voided ? "Factura anulada" : "La factura ya tiene nota crédito"}</strong>
+                    <span>
+                      {issuedNote.kind === "Annulment"
+                        ? `Anulada por el total el ${formatDateTime(issuedNote.createdAt)}. No admite otra nota.`
+                        : `${KIND_LABEL[issuedNote.kind] ?? issuedNote.kind}, aprobada el ${formatDateTime(issuedNote.createdAt)}. Solo se permite una nota por factura.`}
+                    </span>
+                  </div>
+                  {pdfButton(issuedNote, true)}
+                </div>
+                <div className={styles.noteGrid}>
+                  <div className={styles.noteFact}>
+                    <span className={styles.noteLabel}>Nota crédito</span>
+                    <span className={`${styles.noteNumber} ${cellStyles.tabular}`}>
+                      {issuedNote.creditNoteNum}
+                    </span>
+                  </div>
+                  <div className={`${styles.noteFact} ${styles.noteAmountFact}`}>
+                    <span className={styles.noteLabel}>Valor acreditado</span>
+                    <span className={`${styles.noteAmount} ${cellStyles.tabular}`}>
+                      {formatCOP(issuedNote.amount)}
+                    </span>
+                  </div>
+                </div>
+              </section>
+            ) : !canEmit ? (
+              <Alert
+                type="info"
+                showIcon
+                title="La factura no tiene saldo"
+                description="No se puede emitir una nota crédito."
               />
-            </section>
+            ) : (
+              <section className={styles.note} aria-labelledby="credit-note-title" aria-busy={emitting}>
+                <div className={styles.noteHead}>
+                  {itemsMode ? (
+                    <UnorderedListOutlined className={styles.itemsIcon} aria-hidden />
+                  ) : (
+                    <StopOutlined className={styles.noteIcon} aria-hidden />
+                  )}
+                  <div className={styles.noteHeadText}>
+                    <strong id="credit-note-title">
+                      {itemsMode ? "Nota crédito por ítems" : "Nota crédito de anulación"}
+                    </strong>
+                    <span>
+                      {itemsMode
+                        ? "Acredita solo los servicios o unidades que marque."
+                        : "Anula la factura ante la DIAN por su valor total."}
+                    </span>
+                  </div>
+                  <Segmented<CreditNoteMode>
+                    size="small"
+                    value={mode}
+                    onChange={(m) => {
+                      setMode(m)
+                      setConfirmOpen(false)
+                    }}
+                    disabled={emitting}
+                    className={styles.mode}
+                    options={[
+                      { value: "value", label: "Anulación", icon: <StopOutlined />, disabled: !canAnnul },
+                      { value: "items", label: "Por ítems", icon: <UnorderedListOutlined /> },
+                    ]}
+                    aria-label="Tipo de nota crédito"
+                  />
+                </div>
+
+                {itemsMode ? (
+                  <>
+                    <p className={styles.preview}>
+                      <InfoCircleOutlined aria-hidden />
+                      <span>
+                        Nota <strong className={cellStyles.tabular}>{nextNum ?? "—"}</strong> del{" "}
+                        {dayjs().format("DD/MM/YYYY")}. Las líneas con varias unidades se devuelven por
+                        unidades; las demás, por valor.
+                      </span>
+                    </p>
+                    <div className={styles.itemsBody}>
+                      {lines.length > 0 ? (
+                        <CreditNoteItems
+                          lines={lines}
+                          rooms={rooms}
+                          selections={selections}
+                          onChange={setSelections}
+                          byQuantity={byQuantity}
+                          locked={emitting}
+                          balance={balance}
+                        />
+                      ) : (
+                        <Empty description="La factura no tiene líneas para mostrar." />
+                      )}
+                    </div>
+                  </>
+                ) : (
+                  <div className={styles.noteGrid}>
+                    <div className={styles.noteFact}>
+                      <span className={styles.noteLabel}>
+                        Número{" "}
+                        <Tooltip title="Consecutivo compartido con las facturas. Se asigna al emitir.">
+                          <QuestionCircleOutlined className={styles.hintIcon} aria-label="Más información" />
+                        </Tooltip>
+                      </span>
+                      <span className={`${styles.noteNumber} ${cellStyles.tabular}`}>{nextNum ?? "—"}</span>
+                      <span className={styles.noteMeta}>
+                        {dayjs().format("DD/MM/YYYY")}
+                        <ArrowRightOutlined aria-hidden />
+                        Anula {current.invoiceNum}
+                      </span>
+                    </div>
+                    <div className={`${styles.noteFact} ${styles.noteAmountFact}`}>
+                      <span className={styles.noteLabel}>Valor a acreditar</span>
+                      <span className={`${styles.noteAmount} ${cellStyles.tabular}`}>
+                        {formatCOP(balance)}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                {emitting ? (
+                  <p className={styles.progress} role="status">
+                    <Spin size="small" />
+                    Enviando a la DIAN. Puede tardar hasta un minuto; no cierre esta ventana.
+                  </p>
+                ) : (
+                  // Una sola nota por factura: lo que se emita aquí es definitivo.
+                  <p className={styles.warning}>
+                    <ExclamationCircleOutlined aria-hidden />
+                    {!itemsMode
+                      ? "Una vez la DIAN apruebe la nota, la anulación no se puede deshacer."
+                      : itemsCloseInvoice
+                        ? "Esta nota acredita todo el saldo: la factura quedará anulada."
+                        : "Solo se permite una nota crédito por factura: después de esta no podrá emitir otra."}
+                  </p>
+                )}
+              </section>
+            )}
+
+            {notes.length > (issuedNote ? 1 : 0) && (
+              <section aria-labelledby="credit-note-history-title">
+                <h3 id="credit-note-history-title" className={styles.sectionTitle}>
+                  Notas crédito de esta factura
+                  <span className={styles.sectionCount}>{notes.length}</span>
+                </h3>
+                <ul className={styles.attempts}>
+                  {notes.map((n) => (
+                    <li key={n.id} className={styles.attempt}>
+                      <span className={styles.attemptMain}>
+                        <span className={`${styles.attemptNum} ${cellStyles.tabular}`}>
+                          {n.creditNoteNum}
+                        </span>
+                        <span className={styles.attemptDate}>
+                          {KIND_LABEL[n.kind] ?? n.kind}
+                          {n.kind === "Items" && n.lines.length > 0 && (
+                            <Tooltip
+                              title={
+                                <ul className={styles.lineTip}>
+                                  {n.lines.map((l) => (
+                                    <li key={l.lineIndex}>
+                                      {l.description}
+                                      {l.quantity ? ` · ${l.quantity} und.` : ""} · {formatCOP(l.amount)}
+                                    </li>
+                                  ))}
+                                </ul>
+                              }
+                            >
+                              <span className={styles.lineCount}>
+                                {" · "}
+                                {n.lines.length} {n.lines.length === 1 ? "ítem" : "ítems"}
+                              </span>
+                            </Tooltip>
+                          )}
+                          {" · "}
+                          {formatDateTime(n.createdAt)}
+                        </span>
+                      </span>
+                      <span className={`${styles.attemptAmount} ${cellStyles.tabular}`}>
+                        {formatCOP(n.amount)}
+                      </span>
+                      <DianTag note={n} />
+                      {pdfButton(n)}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
           </div>
         )}
       </Modal>

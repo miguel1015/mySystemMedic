@@ -152,7 +152,10 @@
     }
 
     // Columnas fijas: el mismo tinte pero sobre fondo opaco, para que lo que pasa por
-    // debajo al hacer scroll horizontal no se transparente.
+    // debajo al hacer scroll horizontal no se transparente. antd 6 marca esas celdas con
+    // `ant-table-cell-fix` (antes `-fix-left` / `-fix-right`).
+    .ant-table-tbody > tr:hover > td.ant-table-cell-fix,
+    .ant-table-tbody > tr:focus-visible > td.ant-table-cell-fix,
     .ant-table-tbody > tr:hover > td.ant-table-cell-fix-right,
     .ant-table-tbody > tr:hover > td.ant-table-cell-fix-left,
     .ant-table-tbody > tr:focus-visible > td.ant-table-cell-fix-right,

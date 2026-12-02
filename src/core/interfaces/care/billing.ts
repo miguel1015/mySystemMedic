@@ -162,6 +162,11 @@ export interface ElectronicInvoiceListItem {
   // Indica si MediNexus ya tiene guardado el XML (AttachedDocument). Si es false, el
   // backend lo pide a Facturación Electrónica la primera vez que se consulta.
   hasAttachedDocument: boolean
+  creditStatus: ElectronicInvoiceCreditStatus
+  // Nota crédito aprobada que dejó la factura sin saldo (la anuló); null si no está anulada.
+  creditNoteId: number | null
+  creditNoteNum: string | null
+  creditNoteHasPdf: boolean
 }
 
 // AttachedDocument: XML de la factura firmada + respuesta de la DIAN, en Base64. Es el
@@ -196,6 +201,33 @@ export interface ElectronicCreditNote {
   hasPdf: boolean
   errorMessage: string | null
   createdAt: string
+  kind: ElectronicCreditNoteKind
+  // Dejó la factura sin saldo: con esta nota aprobada la factura queda anulada.
+  closesInvoice: boolean
+  // Solo en las notas por ítems: qué se acreditó de cada línea.
+  lines: ElectronicCreditNoteLineCredit[]
+}
+
+// Annulment: por el total. Items: por líneas. Value: notas por valor anteriores.
+export type ElectronicCreditNoteKind = "Annulment" | "Items" | "Value"
+
+// Estado de la factura frente a las notas crédito.
+export type ElectronicInvoiceCreditStatus = "Billed" | "Partial" | "Voided"
+
+export interface ElectronicCreditNoteLineCredit {
+  lineIndex: number
+  code: string
+  description: string
+  // null cuando se acreditó por valor.
+  quantity: number | null
+  amount: number
+}
+
+// Lo que se envía al emitir una nota por ítems: unidades o valor por línea.
+export interface ElectronicCreditNoteItemInput {
+  index: number
+  quantity: number | null
+  amount: number
 }
 
 export interface ElectronicCreditNoteSummary {
@@ -208,4 +240,23 @@ export interface ElectronicCreditNoteSummary {
   nextPrefix: string | null
   nextNumber: number | null
   creditNotes: ElectronicCreditNote[]
+  status: ElectronicInvoiceCreditStatus
+  // La anulación solo se permite si la factura no tiene ninguna nota aprobada.
+  canAnnul: boolean
+  // Líneas de la factura tal como se enviaron a la DIAN, con lo ya acreditado de cada una.
+  lines: ElectronicCreditNoteLine[]
+}
+
+export interface ElectronicCreditNoteLine {
+  index: number
+  code: string
+  description: string
+  section: string
+  group: string | null
+  quantity: number
+  unitPrice: number
+  subtotal: number
+  // Acreditado por notas por ítems aprobadas.
+  creditedAmount: number
+  creditedQuantity: number
 }

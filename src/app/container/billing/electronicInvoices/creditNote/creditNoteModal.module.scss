@@ -1,26 +1,32 @@
-/* Nota crédito: resumen de la factura, formulario y notas emitidas, en una sola columna.
-   La jerarquía la llevan el saldo y los títulos de sección, no cajas anidadas. */
+/* Anulación de una factura con nota crédito.
+   Arriba la factura que se anula; abajo la nota que se va a emitir, como vista previa del
+   documento (no como formulario: no hay nada que escribir). El color de peligro aparece solo
+   en lo que es irreversible: el ícono de la nota, el aviso y el botón. */
+
+$danger: var(--ant-color-error, #e5484d);
+$danger-soft: rgba(229, 72, 77, 0.12);
+$danger-faint: rgba(229, 72, 77, 0.06);
+$success: var(--ant-color-success, #2fb37f);
 
 .body {
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 20px;
 }
 
-/* ── Resumen de la factura ── */
-.summary {
+/* ── Factura que se anula ── */
+.invoice {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr);
   margin: 0;
   border: 1px solid var(--dash-border);
   border-radius: 12px;
   background: var(--dash-surface-2, var(--dash-surface));
-  overflow: hidden;
 }
 
 .fact {
   min-width: 0;
-  padding: 12px 14px;
+  padding: 12px 16px;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -30,8 +36,10 @@
   }
 
   dt {
-    font-size: 12px;
+    margin-bottom: 2px;
+    font-size: 11.5px;
     font-weight: 600;
+    letter-spacing: 0.04em;
     color: var(--dash-text-secondary);
   }
 
@@ -50,57 +58,201 @@
   font-variant-numeric: tabular-nums;
 }
 
-.factEllipsis {
+.ellipsis {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* El saldo es el dato que decide cuánto se puede acreditar: tinte de la marca. */
-.factBalance {
-  justify-content: center;
-  background: rgba(var(--theme-primary-rgb, 15, 111, 92), 0.08);
-
-  dt {
-    color: var(--theme-primary, #0f6f5c);
-  }
-
-  dd {
-    font-size: 18px;
-    font-weight: 700;
-    letter-spacing: -0.01em;
-    color: var(--theme-primary, #0f6f5c);
-  }
-}
-
 @media (max-width: 640px) {
-  .summary {
+  .invoice {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .fact + .fact {
-    border-left: 0;
+  .factWide {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    border-left: 0 !important;
+    border-bottom: 1px solid var(--dash-border);
   }
 
-  .fact:nth-child(even) {
+  .fact:not(.factWide) + .fact:not(.factWide) {
     border-left: 1px solid var(--dash-border);
   }
 
-  .fact:nth-child(n + 3) {
-    border-top: 1px solid var(--dash-border);
+  .fact:nth-child(1) {
+    border-left: 0;
   }
 }
 
-/* ── Secciones ── */
+/* ── Nota crédito (vista previa o la que anuló la factura) ── */
+.note {
+  border: 1px solid var(--dash-border);
+  border-radius: 12px;
+  background: var(--dash-surface);
+  overflow: hidden;
+}
+
+.noteHead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--dash-border);
+}
+
+.noteIcon,
+.doneIcon {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 10px;
+  font-size: 17px;
+}
+
+.noteIcon {
+  color: $danger;
+  background: $danger-soft;
+}
+
+.doneIcon {
+  color: $success;
+  background: rgba(47, 179, 127, 0.12);
+}
+
+.noteHeadText {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+
+  strong {
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--dash-text-primary);
+  }
+
+  > span {
+    font-size: 12.5px;
+    color: var(--dash-text-secondary);
+  }
+}
+
+.noteGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 16px 24px;
+  padding: 18px 16px 16px;
+}
+
+.noteFact {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.noteAmountFact {
+  align-items: flex-end;
+  text-align: right;
+}
+
+.noteLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--dash-text-secondary);
+}
+
+.hintIcon {
+  font-size: 12px;
+  color: var(--dash-text-tertiary);
+  cursor: help;
+}
+
+.noteNumber {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--dash-text-primary);
+}
+
+.noteMeta {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--dash-text-secondary);
+
+  :global(.anticon) {
+    font-size: 11px;
+    color: var(--dash-text-tertiary);
+  }
+}
+
+.noteAmount {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: var(--dash-text-primary);
+}
+
+.noteDone .noteAmount {
+  color: $success;
+}
+
+.warning,
+.progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 16px;
+  font-size: 12.5px;
+  border-top: 1px solid var(--dash-border);
+}
+
+.warning {
+  color: $danger;
+  background: $danger-faint;
+}
+
+.progress {
+  color: var(--dash-text-primary);
+  background: var(--dash-surface-2, var(--dash-surface));
+}
+
+@media (max-width: 520px) {
+  .noteGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .noteAmountFact {
+    align-items: flex-start;
+    text-align: left;
+  }
+}
+
+/* ── Intentos rechazados o no enviados ── */
 .sectionTitle {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 0 0 12px;
-  font-size: 15px;
+  margin: 0 0 10px;
+  font-size: 13px;
   font-weight: 700;
-  letter-spacing: -0.01em;
-  color: var(--dash-text-primary);
+  color: var(--dash-text-secondary);
 }
 
 .sectionCount {
@@ -114,183 +266,61 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--dash-text-secondary);
-  background: var(--dash-surface-2, rgba(127, 127, 127, 0.12));
   border: 1px solid var(--dash-border);
 }
 
-/* ── Formulario ── */
-.form {
-  :global(.ant-form-item) {
-    margin-bottom: 16px;
-  }
-
-  :global(.ant-form-item-label > label) {
-    font-weight: 600;
-  }
-
-  :global(.ant-form-item-extra) {
-    font-size: 12.5px;
-    font-variant-numeric: tabular-nums;
-  }
-}
-
-.readonly {
-  font-variant-numeric: tabular-nums;
-  color: var(--dash-text-secondary) !important;
-  background: var(--dash-surface-2, transparent) !important;
-  cursor: default;
-}
-
-/* Título de la sección con el selector "Por valor | Por ítems" a la derecha. */
-.sectionHead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 16px;
-  flex-wrap: wrap;
-  margin-bottom: 6px;
-
-  .sectionTitle {
-    margin: 0;
-  }
-}
-
-.modeHint {
-  margin: 0 0 14px;
-  font-size: 13px;
-  color: var(--dash-text-secondary);
-}
-
-.itemsBlock {
-  margin-bottom: 16px;
-}
-
-.modeCell {
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: var(--theme-primary, #0f6f5c);
-}
-
-/* Detalle de una nota por ítems en el historial. */
-.noteLines {
+.attempts {
   list-style: none;
   margin: 0;
-  padding: 4px 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  padding: 0;
+  border: 1px solid var(--dash-border);
+  border-radius: 12px;
+}
 
-  li {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 16px;
-    font-size: 13px;
+.attempt {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto 32px;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px 10px 16px;
+
+  & + & {
+    border-top: 1px solid var(--dash-border);
   }
 }
 
-.noteLineName {
+.attemptMain {
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.attemptNum {
+  font-weight: 600;
   color: var(--dash-text-primary);
 }
 
-.noteLineCode {
-  font-variant-numeric: tabular-nums;
-  color: var(--dash-text-secondary);
-}
-
-.noteLineFigures {
-  flex: none;
-  display: inline-flex;
-  gap: 12px;
-  font-variant-numeric: tabular-nums;
-  color: var(--dash-text-secondary);
-
-  strong {
-    font-weight: 600;
-    color: var(--dash-text-primary);
-  }
-}
-
-.conceptOption {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
-.conceptCode {
-  flex: none;
-  width: 20px;
-  height: 20px;
-  display: inline-grid;
-  place-items: center;
-  border-radius: 6px;
-  font-size: 11.5px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  color: var(--dash-text-secondary);
-  border: 1px solid var(--dash-border);
-}
-
-.conceptHint {
-  margin-left: auto;
+.attemptDate {
   font-size: 12px;
   color: var(--dash-text-secondary);
 }
 
-/* ── Notas emitidas ── */
-.history {
-  :global {
-    .ant-table {
-      border: 1px solid var(--dash-border);
-      border-radius: 12px;
-      overflow: hidden;
-    }
-
-    .ant-table-thead > tr > th {
-      text-transform: inherit !important;
-      font-size: 12.5px !important;
-      font-weight: 600 !important;
-      color: var(--dash-text-secondary) !important;
-      background: var(--dash-surface-2, var(--dash-surface)) !important;
-    }
-
-    .ant-table-tbody > tr > td {
-      padding-top: 10px !important;
-      padding-bottom: 10px !important;
-      vertical-align: middle;
-    }
-
-    .ant-table-placeholder .ant-table-cell {
-      border-bottom: 0 !important;
-    }
-  }
-}
-
-.conceptCell {
-  color: var(--dash-text-primary);
-}
-
-.noteCell {
-  display: block;
-  max-width: 260px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.totalRow :global(.ant-table-cell) {
-  font-weight: 700;
-  color: var(--dash-text-primary);
-  background: var(--dash-surface-2, var(--dash-surface)) !important;
-}
-
-.empty {
-  display: block;
-  padding: 12px 0;
-  font-size: 13.5px;
+.attemptAmount {
   color: var(--dash-text-secondary);
+}
+
+.tag {
+  margin-inline-end: 0 !important;
+}
+
+@media (max-width: 520px) {
+  .attempt {
+    grid-template-columns: minmax(0, 1fr) auto 32px;
+  }
+
+  .attemptAmount {
+    display: none;
+  }
 }
 
 /* ── Pie ── */
@@ -298,14 +328,13 @@
   width: 100%;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  justify-content: flex-end;
+  gap: 10px;
   flex-wrap: wrap;
 }
 
-.previewNote {
-  font-size: 12.5px;
-  color: var(--dash-text-secondary);
+.confirmIcon {
+  color: $danger !important;
 }
 
 .confirmText {
@@ -314,7 +343,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-// Visor del PDF de una nota crédito (mismo alto que el visor de la factura).
+/* Visor del PDF de una nota crédito (mismo alto que el visor de la factura). */
 .pdfState {
   display: flex;
   align-items: center;
@@ -327,4 +356,69 @@
   width: 100%;
   height: 75vh;
   border: none;
+}
+
+/* Tipo de nota: "Por ítems" queda visible pero deshabilitado hasta que exista. */
+.mode {
+  flex: none;
+}
+
+@media (max-width: 520px) {
+  .noteHead {
+    flex-wrap: wrap;
+  }
+
+  .mode {
+    width: 100%;
+  }
+}
+
+/* ── Modo por ítems ── */
+.itemsIcon {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 10px;
+  font-size: 17px;
+  color: var(--dash-text-secondary);
+  background: var(--dash-surface-2, var(--dash-surface));
+  border: 1px solid var(--dash-border);
+}
+
+
+.preview {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 16px;
+  font-size: 12.5px;
+  color: var(--dash-text-secondary);
+  background: var(--dash-surface-2, var(--dash-surface));
+  border-bottom: 1px solid var(--dash-border);
+}
+
+.itemsBody {
+  padding: 12px 16px 16px;
+}
+
+.preview strong {
+  font-weight: 700;
+  color: var(--dash-text-primary);
+}
+
+/* Detalle de una nota por ítems en el historial (tooltip). */
+.lineCount {
+  cursor: help;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+
+.lineTip {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
 }

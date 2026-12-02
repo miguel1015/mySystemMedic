@@ -49,8 +49,8 @@ interface CreditNoteItemsProps {
   rooms: Map<number, LineRoom>
   selections: Record<number, LineSelection>
   onChange: (next: Record<number, LineSelection>) => void
-  // Devolución (motivo 1): se edita la cantidad; los demás motivos editan el valor.
-  byQuantity: boolean
+  // Si la línea se acredita por unidades (devolución) o por valor.
+  byQuantity: (line: InvoiceLine) => boolean
   // Anulación: todas las líneas marcadas y sin edición.
   locked: boolean
   balance: number
@@ -91,7 +91,7 @@ export default function CreditNoteItems({
 
   const toggle = (l: InvoiceLine, checked: boolean) => {
     const next = { ...selections }
-    if (checked) next[l.index] = fullSelection(rooms.get(l.index)!, byQuantity, l.unitPrice)
+    if (checked) next[l.index] = fullSelection(rooms.get(l.index)!, byQuantity(l), l.unitPrice)
     else delete next[l.index]
     onChange(next)
   }
@@ -99,7 +99,7 @@ export default function CreditNoteItems({
   const toggleMany = (group: InvoiceLine[], checked: boolean) => {
     const next = { ...selections }
     for (const l of group.filter(selectable)) {
-      if (checked) next[l.index] ??= fullSelection(rooms.get(l.index)!, byQuantity, l.unitPrice)
+      if (checked) next[l.index] ??= fullSelection(rooms.get(l.index)!, byQuantity(l), l.unitPrice)
       else delete next[l.index]
     }
     onChange(next)
@@ -147,7 +147,7 @@ export default function CreditNoteItems({
               <th>Ítem</th>
               <th className={`${styles.num} ${styles.hideSm}`}>Facturado</th>
               <th className={`${styles.num} ${styles.hideSm}`}>Ya acreditado</th>
-              <th className={styles.creditCol}>{byQuantity ? "Unidades a devolver" : "Valor a acreditar"}</th>
+              <th className={styles.creditCol}>A acreditar</th>
             </tr>
           </thead>
           <tbody>
@@ -242,7 +242,7 @@ export default function CreditNoteItems({
                               <span className={styles.muted}>—</span>
                             ) : locked ? (
                               <span className={styles.amount}>{formatCOP(selection.amount)}</span>
-                            ) : byQuantity ? (
+                            ) : byQuantity(l) ? (
                               <span className={styles.editor}>
                                 <InputNumber<number>
                                   size="small"

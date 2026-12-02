@@ -1,6 +1,7 @@
 import { ENDPOINTS } from "@/core/api/endpoints"
 import type {
   ElectronicCreditNote,
+  ElectronicCreditNoteItemInput,
   ElectronicCreditNoteSummary,
   ElectronicInvoicePdf,
 } from "@/core/interfaces/care/billing"
@@ -23,22 +24,44 @@ export function useGetCreditNotes(invoiceId?: number | null) {
   })
 }
 
-// Emite una nota crédito por valor. La respuesta llega con 200 aunque la DIAN la rechace:
-// el resultado va en `success` / `errorMessage`.
+// Anula la factura con una nota crédito por su saldo, que calcula el backend. La respuesta
+// llega con 200 aunque la DIAN la rechace: el resultado va en `success` / `errorMessage`.
 export function useCreateCreditNote() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: ({ invoiceId, amount }: { invoiceId: number; amount: number }) =>
+    mutationFn: ({ invoiceId }: { invoiceId: number }) =>
       request<ElectronicCreditNote>(ENDPOINTS.ELECTRONIC_INVOICE.CREDIT_NOTES(invoiceId), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ amount }),
+        body: JSON.stringify({}),
       }),
     onSettled: (_data, _error, { invoiceId }) => {
       queryClient.invalidateQueries({ queryKey: summaryKey(invoiceId) })
       // El consecutivo es compartido con las facturas.
       queryClient.invalidateQueries({ queryKey: ["electronic-invoices", "next-number"] })
+      // La lista muestra si la factura quedó anulada.
+      queryClient.invalidateQueries({ queryKey: ["electronic-invoices"], exact: true })
+    },
+  })
+}
+
+// Nota crédito por ítems: unidades o valor por línea. El backend valida contra lo que le
+// queda a cada línea y contra el saldo de la factura.
+export function useCreateCreditNoteItems() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: ({ invoiceId, lines }: { invoiceId: number; lines: ElectronicCreditNoteItemInput[] }) =>
+      request<ElectronicCreditNote>(ENDPOINTS.ELECTRONIC_INVOICE.CREDIT_NOTES_ITEMS(invoiceId), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ lines }),
+      }),
+    onSettled: (_data, _error, { invoiceId }) => {
+      queryClient.invalidateQueries({ queryKey: summaryKey(invoiceId) })
+      queryClient.invalidateQueries({ queryKey: ["electronic-invoices", "next-number"] })
+      queryClient.invalidateQueries({ queryKey: ["electronic-invoices"], exact: true })
     },
   })
 }

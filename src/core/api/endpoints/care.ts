@@ -282,6 +282,7 @@ export const CARE_ENDPOINTS = {
     SEND_EMAIL: (id: IdParam) => `/api/auth/care/electronic-invoices/${id}/send-email`,
     PDF: (id: IdParam) => `/api/auth/care/electronic-invoices/${id}/pdf`,
     CREDIT_NOTES: (id: IdParam) => `/api/auth/care/electronic-invoices/${id}/credit-notes`,
+    CREDIT_NOTES_ITEMS: (id: IdParam) => `/api/auth/care/electronic-invoices/${id}/credit-notes/items`,
     CREDIT_NOTE_PDF: (creditNoteId: IdParam) =>
       `/api/auth/care/electronic-invoices/credit-notes/${creditNoteId}/pdf`,
     RIPS_DATA: (id: IdParam, providerId: IdParam) =>

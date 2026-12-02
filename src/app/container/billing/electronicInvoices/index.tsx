@@ -7,23 +7,28 @@ import DataTable from "@/components/dataTable/DataTable"
 import PageHeader from "@/components/dataTable/PageHeader"
 import { PersonCell, RowActions, formatDocument } from "@/components/dataTable/cells"
 import cellStyles from "@/components/dataTable/dataTable.module.scss"
+import { useGetCreditNotePdf } from "@/core/hooks/care/billing/useElectronicCreditNotes"
 import {
   useDownloadAttachedDocument,
   useGetElectronicInvoicePdf,
 } from "@/core/hooks/care/billing/useElectronicInvoiceDocuments"
 import { useGetAllElectronicInvoices } from "@/core/hooks/care/billing/useGetAllElectronicInvoices"
-import { ElectronicInvoiceListItem } from "@/core/interfaces/care/billing"
+import type { ElectronicInvoiceCreditStatus, ElectronicInvoiceListItem } from "@/core/interfaces/care/billing"
 import { formatDateTime } from "@/core/utils/date"
 import {
+  CheckCircleOutlined,
   CodeOutlined,
   FileDoneOutlined,
   FileExcelOutlined,
   FilePdfOutlined,
+  FileTextOutlined,
   LinkOutlined,
   MailOutlined,
+  MinusCircleOutlined,
+  StopOutlined,
   SolutionOutlined,
 } from "@ant-design/icons"
-import { Empty, Spin, Tooltip, message } from "antd"
+import { Empty, Spin, Tag, Tooltip, message } from "antd"
 import type { ColumnsType } from "antd/es/table"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
@@ -33,19 +38,33 @@ import CreditNoteModal from "./creditNote/creditNoteModal"
 
 const DIAN_SEARCH_URL = "https://catalogo-vpfe-hab.dian.gov.co/User/SearchDocument"
 
+const STATUS: Record<ElectronicInvoiceCreditStatus, { label: string; color: string; icon: React.ReactNode }> =
+  {
+    Billed: { label: "Facturada", color: "success", icon: <CheckCircleOutlined /> },
+    Partial: { label: "Acreditada parcialmente", color: "warning", icon: <MinusCircleOutlined /> },
+    Voided: { label: "Anulada", color: "error", icon: <StopOutlined /> },
+  }
+
+const invoiceStatus = (i: ElectronicInvoiceListItem): ElectronicInvoiceCreditStatus =>
+  i.creditStatus ?? "Billed"
+
+// Qué PDF se está viendo: el de la factura o el de su nota crédito.
+type PdfPreview = { record: ElectronicInvoiceListItem; kind: "invoice" | "creditNote" }
+
 export default function ElectronicInvoicesContainer() {
   const { data: invoices, isLoading, isError, refetch } = useGetAllElectronicInvoices()
-  const [previewInvoice, setPreviewInvoice] = useState<ElectronicInvoiceListItem | null>(null)
+  const [preview, setPreview] = useState<PdfPreview | null>(null)
   const [emailInvoice, setEmailInvoice] = useState<ElectronicInvoiceListItem | null>(null)
   const [creditNoteInvoice, setCreditNoteInvoice] = useState<ElectronicInvoiceListItem | null>(null)
   const router = useRouter()
   const [messageApi, contextHolder] = message.useMessage()
   const downloadXml = useDownloadAttachedDocument()
-  const {
-    data: pdf,
-    isLoading: isLoadingPdf,
-    error: pdfError,
-  } = useGetElectronicInvoicePdf(previewInvoice?.id ?? null)
+  const invoicePdf = useGetElectronicInvoicePdf(preview?.kind === "invoice" ? preview.record.id : null)
+  const creditNotePdf = useGetCreditNotePdf(
+    preview?.kind === "creditNote" ? preview.record.creditNoteId : null,
+  )
+  const pdfQuery = preview?.kind === "creditNote" ? creditNotePdf : invoicePdf
+  const pdf = pdfQuery.data
   const total = invoices?.length ?? 0
 
   const handleDownloadXml = (record: ElectronicInvoiceListItem) => {
@@ -54,20 +73,42 @@ export default function ElectronicInvoicesContainer() {
     })
   }
 
-  const openPdf = (record: ElectronicInvoiceListItem) => {
-    if (record.hasPdf) setPreviewInvoice(record)
+  const openInvoicePdf = (record: ElectronicInvoiceListItem) => {
+    if (record.hasPdf) setPreview({ record, kind: "invoice" })
   }
+
+  // Una factura con nota crédito (anulación o por ítems) muestra por defecto el PDF de la nota.
+  const openPdf = (record: ElectronicInvoiceListItem) => {
+    if (record.creditNoteId) {
+      if (record.creditNoteHasPdf) setPreview({ record, kind: "creditNote" })
+    } else openInvoicePdf(record)
+  }
+
+  const canOpenPdf = (record: ElectronicInvoiceListItem) =>
+    record.creditNoteId ? record.creditNoteHasPdf : record.hasPdf
 
   const actionsFor = (record: ElectronicInvoiceListItem) => {
     const downloadingXml = downloadXml.isPending && downloadXml.variables === record.id
+    const voided = !!record.creditNoteId
     return (
       <RowActions
         subject={`la factura ${record.invoiceNum}`}
         menuLabel="Acciones"
-        editLabel="Ver PDF"
+        editLabel={voided ? "Ver PDF de la nota crédito" : "Ver PDF"}
         editIcon={<FilePdfOutlined />}
-        onEdit={record.hasPdf ? () => openPdf(record) : undefined}
+        onEdit={canOpenPdf(record) ? () => openPdf(record) : undefined}
         items={[
+          ...(voided
+            ? [
+                {
+                  key: "original-pdf",
+                  label: "Ver PDF de la factura original",
+                  icon: <FileTextOutlined />,
+                  disabled: !record.hasPdf,
+                  onClick: () => openInvoicePdf(record),
+                },
+              ]
+            : []),
           {
             key: "dian",
             label: "Ver en DIAN",
@@ -139,11 +180,11 @@ export default function ElectronicInvoicesContainer() {
     {
       title: "EPS",
       key: "insurer",
-      width: 180,
+      width: 160,
       render: (_, r) => {
         const eps = formatInstitutionName(r.insurerName) || "—"
         return (
-          <span className={cellStyles.oneLine} style={{ maxWidth: 160 }} title={eps}>
+          <span className={cellStyles.oneLine} style={{ maxWidth: 140 }} title={eps}>
             {eps}
           </span>
         )
@@ -152,21 +193,44 @@ export default function ElectronicInvoicesContainer() {
     {
       title: "CUFE",
       key: "cufe",
-      width: 150,
+      width: 130,
       render: (_, r) =>
         r.cufe ? (
           <Tooltip title={r.cufe}>
-            <span className={`${cellStyles.tabular} ${cellStyles.personDetail}`}>{r.cufe.slice(0, 12)}…</span>
+            <span className={`${cellStyles.tabular} ${cellStyles.personDetail}`}>{r.cufe.slice(0, 10)}…</span>
           </Tooltip>
         ) : (
           <span className={cellStyles.personDetail}>—</span>
         ),
     },
     {
+      // Sin ordenamiento: el filtro rápido "Estado" ya separa los tres estados.
+      title: "Estado",
+      key: "status",
+      width: 120,
+      render: (_, r) => {
+        const s = STATUS[invoiceStatus(r)]
+        const tip =
+          r.creditStatus === "Voided"
+            ? `Anulada con la nota crédito ${r.creditNoteNum}`
+            : r.creditStatus === "Partial"
+              ? `Tiene la nota crédito ${r.creditNoteNum}; no acreditó el total`
+              : null
+        // "Acreditada parcialmente" no cabe en la columna: la etiqueta dice "Parcial" y el
+        // tooltip y el filtro llevan el nombre completo.
+        const tag = (
+          <Tag color={s.color} icon={s.icon} style={{ marginInlineEnd: 0 }}>
+            {r.creditStatus === "Partial" ? "Parcial" : s.label}
+          </Tag>
+        )
+        return tip ? <Tooltip title={tip}>{tag}</Tooltip> : tag
+      },
+    },
+    {
       // Mientras no exista la integración con el MUV, todas las facturas quedan pendientes.
-      title: "Estado RIPS",
+      title: "RIPS",
       key: "rips",
-      width: 150,
+      width: 124,
       render: () => <RipsStatusTag status="pending" />,
     },
     {
@@ -210,6 +274,11 @@ export default function ElectronicInvoicesContainer() {
         }
         quickFilters={[
           {
+            key: "estado",
+            placeholder: "Estado",
+            getValue: (i) => STATUS[invoiceStatus(i)].label,
+          },
+          {
             key: "eps",
             placeholder: "EPS",
             getValue: (i) => i.insurerName,
@@ -228,7 +297,7 @@ export default function ElectronicInvoicesContainer() {
                 {i.invoiceNum} · {formatDateTime(i.createdAt)}
               </span>
               <span className={cellStyles.personDetail}>
-                {formatInstitutionName(i.insurerName) || "Sin EPS"}
+                {formatInstitutionName(i.insurerName) || "Sin EPS"} · {STATUS[invoiceStatus(i)].label}
               </span>
             </div>
             {actionsFor(i)}
@@ -237,22 +306,28 @@ export default function ElectronicInvoicesContainer() {
       />
 
       <Modal
-        open={!!previewInvoice}
-        onClose={() => setPreviewInvoice(null)}
-        title={previewInvoice ? `Factura ${previewInvoice.invoiceNum}` : ""}
+        open={!!preview}
+        onClose={() => setPreview(null)}
+        title={
+          !preview
+            ? ""
+            : preview.kind === "creditNote"
+              ? `Nota crédito ${preview.record.creditNoteNum} · Anula la factura ${preview.record.invoiceNum}`
+              : `Factura ${preview.record.invoiceNum}`
+        }
         size="xl"
       >
-        {isLoadingPdf ? (
+        {pdfQuery.isLoading ? (
           <div style={{ display: "flex", justifyContent: "center", alignItems: "center", height: "75vh" }}>
             <Spin size="large" />
           </div>
-        ) : pdfError ? (
-          <Empty description={pdfError.message || "No se pudo cargar el PDF"} />
+        ) : pdfQuery.error ? (
+          <Empty description={(pdfQuery.error as Error).message || "No se pudo cargar el PDF"} />
         ) : (
           pdf && (
             <iframe
               src={`data:application/pdf;base64,${pdf.base64}`}
-              title={`Factura ${pdf.invoiceNum}`}
+              title={pdf.invoiceNum}
               style={{ width: "100%", height: "75vh", border: "none" }}
             />
           )
