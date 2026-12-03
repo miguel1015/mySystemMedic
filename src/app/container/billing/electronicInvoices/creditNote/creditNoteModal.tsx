@@ -37,6 +37,7 @@ import {
   Empty,
   Popconfirm,
   Segmented,
+  Select,
   Skeleton,
   Spin,
   Tag,
@@ -47,7 +48,14 @@ import dayjs from "dayjs"
 import { useEffect, useMemo, useState } from "react"
 import CreditNoteItems, { lineRoom } from "./creditNoteItems"
 import styles from "./creditNoteModal.module.scss"
-import type { CreditNoteMode, LineSelection } from "./types"
+import {
+  CANCELLATION_CONCEPT,
+  CREDIT_NOTE_CONCEPTS,
+  RETURN_CONCEPT,
+  conceptLabel,
+  type CreditNoteMode,
+  type LineSelection,
+} from "./types"
 
 // El modal del sistema está en z-index 1055 y los desplegables de antd en 1050: sin esto
 // la confirmación y los tooltips se abren detrás del modal.
@@ -83,8 +91,13 @@ function DianTag({ note }: { note: ElectronicCreditNote }) {
   return note.errorMessage ? <Tooltip title={note.errorMessage}>{tag}</Tooltip> : tag
 }
 
-// Líneas con varias unidades enteras se devuelven por unidades; las demás se acreditan por valor.
-const byQuantity = (l: { quantity: number }) => l.quantity > 1 && Number.isInteger(l.quantity)
+// Motivos de la nota por ítems: todos menos la anulación (2), que tiene su propio modo.
+const ITEM_CONCEPTS = CREDIT_NOTE_CONCEPTS.filter((c) => c.code !== CANCELLATION_CONCEPT)
+
+// En una devolución (motivo 1) las líneas con varias unidades enteras se devuelven por
+// unidades; con los demás motivos (rebajas, ajustes, descuentos) todo se acredita por valor.
+const quantityRule = (concept: string | undefined) => (l: { quantity: number }) =>
+  concept === RETURN_CONCEPT && l.quantity > 1 && Number.isInteger(l.quantity)
 
 const roomOf = (l: ElectronicCreditNoteLine) =>
   lineRoom(l, { amount: l.creditedAmount, quantity: l.creditedQuantity })
@@ -118,7 +131,6 @@ export default function CreditNoteModal({ invoice, onClose }: CreditNoteModalPro
   const voided = summary?.status === "Voided"
   const partial = summary?.status === "Partial"
   const canAnnul = !!summary?.canAnnul
-  // La nota que dejó la factura sin saldo: la anulación o la última parcial.
   // Solo se permite una nota crédito aprobada por factura (anulación o por ítems): con ella
   // emitida la factura ya no admite otra.
   const issuedNote = notes.find((n) => n.success) ?? null
@@ -128,6 +140,8 @@ export default function CreditNoteModal({ invoice, onClose }: CreditNoteModalPro
 
   const [mode, setMode] = useState<CreditNoteMode>("value")
   const [selections, setSelections] = useState<Record<number, LineSelection>>({})
+  const [concept, setConcept] = useState<string | undefined>(undefined)
+  const byQuantity = useMemo(() => quantityRule(concept), [concept])
   const itemsMode = mode === "items"
   const lines = useMemo(() => summary?.lines ?? [], [summary?.lines])
   const rooms = useMemo(() => new Map(lines.map((l) => [l.index, roomOf(l)] as const)), [lines])
@@ -135,7 +149,11 @@ export default function CreditNoteModal({ invoice, onClose }: CreditNoteModalPro
   const selected = Object.entries(selections).map(([index, s]) => ({ index: Number(index), ...s }))
   const itemsTotal = selected.reduce((sum, s) => sum + s.amount, 0)
   const itemsValid =
-    selected.length > 0 && itemsTotal > 0 && itemsTotal <= balance && selected.every((s) => s.amount > 0)
+    !!concept &&
+    selected.length > 0 &&
+    itemsTotal > 0 &&
+    itemsTotal <= balance &&
+    selected.every((s) => s.amount > 0)
   // Si la nota acredita todo el saldo, la factura queda anulada.
   const itemsCloseInvoice = itemsValid && itemsTotal >= balance
 
@@ -144,7 +162,15 @@ export default function CreditNoteModal({ invoice, onClose }: CreditNoteModalPro
     if (!invoice) return
     setConfirmOpen(false)
     setSelections({})
+    setConcept(undefined)
   }, [invoice?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Pasar de devolución a otro motivo (o al revés) cambia si las líneas van por unidades o por
+  // valor: la selección anterior ya no aplica.
+  const changeConcept = (code: string) => {
+    if ((code === RETURN_CONCEPT) !== (concept === RETURN_CONCEPT)) setSelections({})
+    setConcept(code)
+  }
 
   useEffect(() => {
     if (summary) setMode(summary.canAnnul ? "value" : "items")
@@ -178,6 +204,7 @@ export default function CreditNoteModal({ invoice, onClose }: CreditNoteModalPro
       if (itemsMode) {
         const note = await createItems.mutateAsync({
           invoiceId: current.id,
+          conceptCode: concept!,
           lines: selected.map((s) => ({ index: s.index, quantity: s.quantity, amount: s.amount })),
         })
         if (note.success) setSelections({})
@@ -399,10 +426,34 @@ export default function CreditNoteModal({ invoice, onClose }: CreditNoteModalPro
                       <InfoCircleOutlined aria-hidden />
                       <span>
                         Nota <strong className={cellStyles.tabular}>{nextNum ?? "—"}</strong> del{" "}
-                        {dayjs().format("DD/MM/YYYY")}. Las líneas con varias unidades se devuelven por
-                        unidades; las demás, por valor.
+                        {dayjs().format("DD/MM/YYYY")}.{" "}
+                        {concept === RETURN_CONCEPT
+                          ? "Devolución: las líneas con varias unidades se devuelven por unidades; las demás, por valor."
+                          : "Cada línea se acredita por valor."}
                       </span>
                     </p>
+                    <div className={styles.conceptField}>
+                      <label htmlFor="credit-note-concept" className={styles.noteLabel}>
+                        Motivo de la nota
+                      </label>
+                      <Select
+                        id="credit-note-concept"
+                        value={concept}
+                        onChange={changeConcept}
+                        placeholder="Seleccione el motivo DIAN"
+                        disabled={emitting}
+                        status={!concept && selected.length > 0 ? "warning" : undefined}
+                        options={ITEM_CONCEPTS.map((c) => ({
+                          value: c.code,
+                          label: (
+                            <span className={styles.conceptOption}>
+                              <span className={styles.conceptCode}>{c.code}</span>
+                              {c.label}
+                            </span>
+                          ),
+                        }))}
+                      />
+                    </div>
                     <div className={styles.itemsBody}>
                       {lines.length > 0 ? (
                         <CreditNoteItems
@@ -433,6 +484,9 @@ export default function CreditNoteModal({ invoice, onClose }: CreditNoteModalPro
                         {dayjs().format("DD/MM/YYYY")}
                         <ArrowRightOutlined aria-hidden />
                         Anula {current.invoiceNum}
+                      </span>
+                      <span className={styles.noteMeta}>
+                        Motivo: {CANCELLATION_CONCEPT} · {conceptLabel(CANCELLATION_CONCEPT)}
                       </span>
                     </div>
                     <div className={`${styles.noteFact} ${styles.noteAmountFact}`}>
@@ -477,7 +531,7 @@ export default function CreditNoteModal({ invoice, onClose }: CreditNoteModalPro
                           {n.creditNoteNum}
                         </span>
                         <span className={styles.attemptDate}>
-                          {KIND_LABEL[n.kind] ?? n.kind}
+                          {n.conceptCode ? conceptLabel(n.conceptCode) : (KIND_LABEL[n.kind] ?? n.kind)}
                           {n.kind === "Items" && n.lines.length > 0 && (
                             <Tooltip
                               title={

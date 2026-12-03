@@ -202,6 +202,8 @@ export interface ElectronicCreditNote {
   errorMessage: string | null
   createdAt: string
   kind: ElectronicCreditNoteKind
+  // Motivo DIAN (tabla 13.2.4). null en las notas anteriores al motivo.
+  conceptCode: string | null
   // Dejó la factura sin saldo: con esta nota aprobada la factura queda anulada.
   closesInvoice: boolean
   // Solo en las notas por ítems: qué se acreditó de cada línea.

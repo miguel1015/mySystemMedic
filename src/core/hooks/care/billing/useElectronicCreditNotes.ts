@@ -52,11 +52,19 @@ export function useCreateCreditNoteItems() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: ({ invoiceId, lines }: { invoiceId: number; lines: ElectronicCreditNoteItemInput[] }) =>
+    mutationFn: ({
+      invoiceId,
+      conceptCode,
+      lines,
+    }: {
+      invoiceId: number
+      conceptCode: string
+      lines: ElectronicCreditNoteItemInput[]
+    }) =>
       request<ElectronicCreditNote>(ENDPOINTS.ELECTRONIC_INVOICE.CREDIT_NOTES_ITEMS(invoiceId), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ lines }),
+        body: JSON.stringify({ conceptCode, lines }),
       }),
     onSettled: (_data, _error, { invoiceId }) => {
       queryClient.invalidateQueries({ queryKey: summaryKey(invoiceId) })
