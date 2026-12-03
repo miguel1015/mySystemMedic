@@ -186,6 +186,14 @@ export interface ElectronicInvoiceSendEmailResponse {
   message: string
 }
 
+// Motivo de la nota crédito (GET /electronic-invoices/credit-note-concepts). El code es el
+// que se envía a la DIAN.
+export interface CreditNoteConcept {
+  id: number
+  code: string
+  name: string
+}
+
 // Nota crédito electrónica (GET/POST /electronic-invoices/{id}/credit-notes).
 export interface ElectronicCreditNote {
   id: number

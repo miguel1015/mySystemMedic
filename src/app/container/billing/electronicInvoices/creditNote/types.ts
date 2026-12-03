@@ -1,23 +1,15 @@
-// Motivos de la nota crédito: tabla 13.2.4 del Anexo Técnico de Factura Electrónica
-// de la DIAN (CreditNoteTypeCode / DiscrepancyResponse).
-export const CREDIT_NOTE_CONCEPTS = [
-  { code: "1", label: "Devolución de parte de los bienes" },
-  { code: "2", label: "Anulación de factura electrónica" },
-  { code: "3", label: "Rebaja total aplicada" },
-  { code: "4", label: "Ajuste de precio" },
-  { code: "5", label: "Descuento comercial por pronto pago" },
-  { code: "6", label: "Descuento comercial por volumen de ventas" },
-] as const
+import type { CreditNoteConcept } from "@/core/interfaces/care/billing"
 
-export type CreditNoteConceptCode = (typeof CREDIT_NOTE_CONCEPTS)[number]["code"]
+// Los motivos de la nota crédito (tabla 13.2.4 de la DIAN) vienen de la tabla
+// CreditNoteConcepts del backend. Aquí solo están los códigos con comportamiento propio.
 
 // Anulación: acredita la factura completa, línea por línea.
-export const CANCELLATION_CONCEPT: CreditNoteConceptCode = "2"
+export const CANCELLATION_CONCEPT = "2"
 // Devolución de bienes: en el modo por ítems se edita la cantidad devuelta.
-export const RETURN_CONCEPT: CreditNoteConceptCode = "1"
+export const RETURN_CONCEPT = "1"
 
-export function conceptLabel(code: string) {
-  return CREDIT_NOTE_CONCEPTS.find((c) => c.code === code)?.label ?? `Motivo ${code}`
+export function conceptLabel(concepts: readonly CreditNoteConcept[], code: string) {
+  return concepts.find((c) => c.code === code)?.name ?? `Motivo ${code}`
 }
 
 // "value": un solo valor sobre la factura. "items": se eligen líneas de la factura.

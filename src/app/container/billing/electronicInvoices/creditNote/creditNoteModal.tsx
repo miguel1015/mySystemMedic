@@ -6,6 +6,7 @@ import cellStyles from "@/components/dataTable/dataTable.module.scss"
 import {
   useCreateCreditNote,
   useCreateCreditNoteItems,
+  useGetCreditNoteConcepts,
   useGetCreditNotePdf,
   useGetCreditNotes,
 } from "@/core/hooks/care/billing/useElectronicCreditNotes"
@@ -50,7 +51,6 @@ import CreditNoteItems, { lineRoom } from "./creditNoteItems"
 import styles from "./creditNoteModal.module.scss"
 import {
   CANCELLATION_CONCEPT,
-  CREDIT_NOTE_CONCEPTS,
   RETURN_CONCEPT,
   conceptLabel,
   type CreditNoteMode,
@@ -91,9 +91,6 @@ function DianTag({ note }: { note: ElectronicCreditNote }) {
   return note.errorMessage ? <Tooltip title={note.errorMessage}>{tag}</Tooltip> : tag
 }
 
-// Motivos de la nota por ítems: todos menos la anulación (2), que tiene su propio modo.
-const ITEM_CONCEPTS = CREDIT_NOTE_CONCEPTS.filter((c) => c.code !== CANCELLATION_CONCEPT)
-
 // En una devolución (motivo 1) las líneas con varias unidades enteras se devuelven por
 // unidades; con los demás motivos (rebajas, ajustes, descuentos) todo se acredita por valor.
 const quantityRule = (concept: string | undefined) => (l: { quantity: number }) =>
@@ -120,6 +117,14 @@ export default function CreditNoteModal({ invoice, onClose }: CreditNoteModalPro
   const createAnnulment = useCreateCreditNote()
   const createItems = useCreateCreditNoteItems()
   const emitting = createAnnulment.isPending || createItems.isPending
+
+  const conceptsQuery = useGetCreditNoteConcepts()
+  const concepts = useMemo(() => conceptsQuery.data ?? [], [conceptsQuery.data])
+  // Motivos de la nota por ítems: todos menos la anulación (2), que tiene su propio modo.
+  const itemConcepts = useMemo(
+    () => concepts.filter((c) => c.code !== CANCELLATION_CONCEPT),
+    [concepts],
+  )
 
   const [confirmOpen, setConfirmOpen] = useState(false)
   // Nota cuyo PDF se ve en el visor, que se abre encima de este modal.
@@ -442,13 +447,17 @@ export default function CreditNoteModal({ invoice, onClose }: CreditNoteModalPro
                         onChange={changeConcept}
                         placeholder="Seleccione el motivo DIAN"
                         disabled={emitting}
+                        loading={conceptsQuery.isLoading}
                         status={!concept && selected.length > 0 ? "warning" : undefined}
-                        options={ITEM_CONCEPTS.map((c) => ({
+                        notFoundContent={
+                          conceptsQuery.isError ? "No se pudieron cargar los motivos" : undefined
+                        }
+                        options={itemConcepts.map((c) => ({
                           value: c.code,
                           label: (
                             <span className={styles.conceptOption}>
                               <span className={styles.conceptCode}>{c.code}</span>
-                              {c.label}
+                              {c.name}
                             </span>
                           ),
                         }))}
@@ -486,7 +495,7 @@ export default function CreditNoteModal({ invoice, onClose }: CreditNoteModalPro
                         Anula {current.invoiceNum}
                       </span>
                       <span className={styles.noteMeta}>
-                        Motivo: {CANCELLATION_CONCEPT} · {conceptLabel(CANCELLATION_CONCEPT)}
+                        Motivo: {CANCELLATION_CONCEPT} · {conceptLabel(concepts, CANCELLATION_CONCEPT)}
                       </span>
                     </div>
                     <div className={`${styles.noteFact} ${styles.noteAmountFact}`}>
@@ -531,7 +540,7 @@ export default function CreditNoteModal({ invoice, onClose }: CreditNoteModalPro
                           {n.creditNoteNum}
                         </span>
                         <span className={styles.attemptDate}>
-                          {n.conceptCode ? conceptLabel(n.conceptCode) : (KIND_LABEL[n.kind] ?? n.kind)}
+                          {n.conceptCode ? conceptLabel(concepts, n.conceptCode) : (KIND_LABEL[n.kind] ?? n.kind)}
                           {n.kind === "Items" && n.lines.length > 0 && (
                             <Tooltip
                               title={

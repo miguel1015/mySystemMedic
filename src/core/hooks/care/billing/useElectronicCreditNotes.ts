@@ -1,5 +1,6 @@
 import { ENDPOINTS } from "@/core/api/endpoints"
 import type {
+  CreditNoteConcept,
   ElectronicCreditNote,
   ElectronicCreditNoteItemInput,
   ElectronicCreditNoteSummary,
@@ -13,6 +14,15 @@ const summaryKey = (invoiceId: number | null | undefined) => [
   "credit-notes",
   invoiceId,
 ]
+
+// Motivos de la nota crédito (tabla CreditNoteConcepts). Casi no cambian.
+export function useGetCreditNoteConcepts() {
+  return useQuery({
+    queryKey: ["electronic-invoices", "credit-note-concepts"],
+    queryFn: () => request<CreditNoteConcept[]>(ENDPOINTS.ELECTRONIC_INVOICE.CREDIT_NOTE_CONCEPTS),
+    staleTime: Infinity,
+  })
+}
 
 // Saldo, próximo consecutivo e historial de notas crédito de una factura.
 export function useGetCreditNotes(invoiceId?: number | null) {
