@@ -181,6 +181,12 @@ export const CARE_ENDPOINTS = {
     DATOS_SISTEMA: (admissionId: IdParam, providerId: IdParam) =>
       `/api/auth/care/furips/datos-sistema/${admissionId}?providerId=${providerId}`,
   },
+  RADICACION: {
+    ASEGURADORAS: "/api/auth/care/radicacion/aseguradoras",
+    CONTRATOS: (insurerId: IdParam) => `/api/auth/care/radicacion/aseguradoras/${insurerId}/contratos`,
+    FACTURAS: (params: string) => `/api/auth/care/radicacion/facturas?${params}`,
+    GENERAR_FURIPS: "/api/auth/care/radicacion/furips",
+  },
   RECORDS_ANESTESIA: {
     GET_BY_ADMISSION: (admissionId: IdParam) =>
       `/api/auth/care/records-anestesia/by-admission/${admissionId}`,
