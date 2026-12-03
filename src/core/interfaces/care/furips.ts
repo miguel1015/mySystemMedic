@@ -28,6 +28,15 @@ export interface FuripsRemision {
   ipsRecibeDireccion?: string | null
   medicoRecibeUserId?: number | null
   medicoRecibeNombre?: string | null
+  // Código de habilitación REPS de la IPS que remite (10 o 12 dígitos).
+  codigoHabilitacionRemite?: string | null
+  // YYYY-MM-DD
+  fechaAceptacion?: string | null
+  // HH:mm
+  horaAceptacion?: string | null
+  // Ambulancia del traslado secundario, si lo hubo.
+  placaAmbulancia?: string | null
+  tipoServicioAmbulancia?: string | null
 }
 
 export interface FuripsTransporte {
@@ -40,6 +49,7 @@ export interface FuripsTransporte {
   numeroDocumento?: string | null
   transportoDesde?: string | null
   zona?: string | null
+  tipoServicioAmbulancia?: string | null
 }
 
 export interface FuripsDiagnostico {
@@ -108,6 +118,10 @@ export interface FuripsRequest {
   transporte?: FuripsTransporte | null
   atencionMedica: FuripsAtencionMedica
   medico?: FuripsMedico | null
+
+  // Atención inicial, paciente remitido o control (FURIPS_TIPOS_INGRESO).
+  tipoIngresoVictima?: string | null
+  usoMaterialOsteosintesis?: boolean | null
 
   amparoGastosMedicos: boolean
   valorFacturadoGastosMedicos: number

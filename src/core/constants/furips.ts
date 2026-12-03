@@ -121,6 +121,25 @@ export const FURIPS_TIPOS_ATENCION_INICIAL = [
   { value: "7", label: "Atención médica + transporte secundario" },
 ]
 
+// Si la víctima llega por primera vez, remitida de otra IPS o a control (FuripsCodigos.TiposIngresoVictima).
+export const FURIPS_INGRESO = {
+  ATENCION_INICIAL: "1",
+  REMITIDO: "2",
+  CONTROL: "3",
+} as const
+
+export const FURIPS_TIPOS_INGRESO = [
+  { value: FURIPS_INGRESO.ATENCION_INICIAL, label: "Atención inicial" },
+  { value: FURIPS_INGRESO.REMITIDO, label: "Paciente remitido" },
+  { value: FURIPS_INGRESO.CONTROL, label: "Control" },
+]
+
+// Tipo de servicio de la ambulancia (FuripsCodigos.TiposServicioAmbulancia).
+export const FURIPS_TIPOS_SERVICIO_AMBULANCIA = [
+  { value: "1", label: "Ambulancia básica" },
+  { value: "2", label: "Ambulancia medicalizada" },
+]
+
 export const FURIPS_SI_NO = [
   { value: true, label: "Sí" },
   { value: false, label: "No" },

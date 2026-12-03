@@ -16,7 +16,11 @@ import type {
 import type { TCities, TStates } from "@/core/interfaces/user/users"
 
 export type PersonaForm = FuripsPersona & { stateId?: number | null }
-export type RemisionForm = Omit<FuripsRemision, "fechaRemision"> & { fechaRemision?: Dayjs | null }
+export type RemisionForm = Omit<FuripsRemision, "fechaRemision" | "fechaAceptacion" | "horaAceptacion"> & {
+  fechaRemision?: Dayjs | null
+  fechaAceptacion?: Dayjs | null
+  horaAceptacion?: Dayjs | null
+}
 
 export interface FuripsFormValues {
   fechaRadicacion?: Dayjs | null
@@ -28,6 +32,8 @@ export interface FuripsFormValues {
   serviciosHabilitados?: boolean | null
   tipoAtencionInicial?: string | null
   cobroTopeAseguradora?: boolean | null
+  tipoIngresoVictima?: string | null
+  usoMaterialOsteosintesis?: boolean | null
 
   condicionAccidentado?: string
 
@@ -77,6 +83,14 @@ export const isFilled = (value: unknown) =>
 
 const toDay = (value?: string | null) => (value ? dayjs(value) : null)
 const toDateOnly = (value?: Dayjs | null) => (value ? value.format("YYYY-MM-DD") : null)
+// La hora se guarda como texto "HH:mm"; el TimePicker trabaja con Dayjs.
+const toTime = (value?: string | null) => {
+  const [hour, minute] = (value ?? "").split(":").map(Number)
+  return value && Number.isInteger(hour) && Number.isInteger(minute)
+    ? dayjs().hour(hour).minute(minute).second(0).millisecond(0)
+    : null
+}
+const toHourMinute = (value?: Dayjs | null) => (value ? value.format("HH:mm") : null)
 const clean = (value?: string | null) => (isFilled(value) ? value!.trim() : null)
 
 const threeSlots = (list?: FuripsDiagnostico[]) => [0, 1, 2].map((i) => list?.[i] ?? null)
@@ -139,6 +153,8 @@ export const toFormValues = (
       serviciosHabilitados: furips.serviciosHabilitados,
       tipoAtencionInicial: furips.tipoAtencionInicial,
       cobroTopeAseguradora: furips.cobroTopeAseguradora,
+      tipoIngresoVictima: furips.tipoIngresoVictima,
+      usoMaterialOsteosintesis: furips.usoMaterialOsteosintesis,
       condicionAccidentado: furips.condicionAccidentado,
       direccionEvento: furips.direccionEvento,
       fechaEvento: evento,
@@ -168,6 +184,8 @@ export const toFormValues = (
         ...remisionInicial(datos),
         ...furips.remision,
         fechaRemision: toDay(furips.remision?.fechaRemision),
+        fechaAceptacion: toDay(furips.remision?.fechaAceptacion),
+        horaAceptacion: toTime(furips.remision?.horaAceptacion),
       },
       transporte: { ...furips.transporte },
       fechaIngreso: toDay(furips.atencionMedica?.fechaIngreso),
@@ -251,6 +269,8 @@ export const toRequest = (
     serviciosHabilitados: merged.serviciosHabilitados ?? null,
     tipoAtencionInicial: merged.tipoAtencionInicial ?? null,
     cobroTopeAseguradora: merged.cobroTopeAseguradora ?? null,
+    tipoIngresoVictima: merged.tipoIngresoVictima ?? null,
+    usoMaterialOsteosintesis: merged.usoMaterialOsteosintesis ?? null,
     condicionAccidentado: merged.condicionAccidentado!,
     direccionEvento: merged.direccionEvento!,
     fechaEvento: fechaEvento.toISOString(),
@@ -271,7 +291,12 @@ export const toRequest = (
     cobroExcedentePoliza: !!merged.cobroExcedentePoliza,
     propietario: persona(merged.propietario ?? {}),
     conductor: persona(merged.conductor ?? {}),
-    remision: { ...merged.remision, fechaRemision: toDateOnly(merged.remision?.fechaRemision) },
+    remision: {
+      ...merged.remision,
+      fechaRemision: toDateOnly(merged.remision?.fechaRemision),
+      fechaAceptacion: toDateOnly(merged.remision?.fechaAceptacion),
+      horaAceptacion: toHourMinute(merged.remision?.horaAceptacion),
+    },
     transporte: merged.transporte,
     atencionMedica: {
       fechaIngreso: merged.fechaIngreso?.toISOString() ?? null,
@@ -361,10 +386,12 @@ export const TRANSPORTE_CAMPOS = [
   "numeroDocumento",
   "transportoDesde",
   "zona",
+  "tipoServicioAmbulancia",
 ] as const
 
-// Solo los datos de la IPS que remite dicen que el paciente llegó remitido; la IPS que
-// recibe viene precargada con esta institución.
+// Los datos de la IPS que remite, de la aceptación y del traslado dicen que el paciente
+// llegó remitido; la IPS que recibe viene precargada con esta institución. Igual que en el
+// backend (FuripsController.Normalizar).
 export const REMISION_ACTIVADORES = [
   "ipsRemiteNombre",
   "ipsRemiteNit",
@@ -373,6 +400,13 @@ export const REMISION_ACTIVADORES = [
   "ipsRemiteCiudad",
   "ipsRemiteDireccion",
   "personaRemite",
+  "codigoHabilitacionRemite",
+  "fechaAceptacion",
+  "horaAceptacion",
+  "placaAmbulancia",
+  "tipoServicioAmbulancia",
 ] as const
+
+export const CODIGO_HABILITACION_PATTERN = /^\d{10}(\d{2})?$/
 
 export const PLACA_PATTERN = /^[A-Za-z0-9]{5,7}$/

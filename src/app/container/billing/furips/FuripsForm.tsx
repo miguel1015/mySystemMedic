@@ -41,10 +41,13 @@ import {
   FURIPS_CONDICIONES_ACCIDENTADO,
   FURIPS_ESTADO,
   FURIPS_ESTADOS_ASEGURAMIENTO,
+  FURIPS_INGRESO,
   FURIPS_SI_NO,
   FURIPS_TIPOS_ATENCION_INICIAL,
   FURIPS_TIPOS_DOCUMENTO,
+  FURIPS_TIPOS_INGRESO,
   FURIPS_TIPOS_SERVICIO,
+  FURIPS_TIPOS_SERVICIO_AMBULANCIA,
   FURIPS_TIPOS_VEHICULO,
   FURIPS_ZONAS,
   furipsRequierePlaca,
@@ -66,6 +69,7 @@ import { formatDate } from "@/core/utils/date"
 import FuripsPrintModal from "./FuripsPrintModal"
 import { useInsurerOptions } from "./useInsurerOptions"
 import {
+  CODIGO_HABILITACION_PATTERN,
   PERSONA_CAMPOS,
   PLACA_PATTERN,
   REMISION_ACTIVADORES,
@@ -353,6 +357,29 @@ function FuripsFormContent({ admissionId, mode, datos, furips, cities, states, o
               </Col>
               <Col xs={24} md={8}>
                 <Form.Item name="cobroTopeAseguradora" label="Cobro tope aseguradora">
+                  <Radio.Group options={FURIPS_SI_NO} optionType="button" />
+                </Form.Item>
+              </Col>
+              {/* Los exige el plano de radicación: en Facturación son obligatorios. */}
+              <Col xs={24} md={12}>
+                <Form.Item
+                  name="tipoIngresoVictima"
+                  label="La víctima llega por"
+                  rules={[{ required: isBilling, message: "Indique cómo llega la víctima" }]}
+                >
+                  <Radio.Group
+                    options={FURIPS_TIPOS_INGRESO}
+                    optionType="button"
+                    onChange={() => form.validateFields(REMISION_ACTIVADORES.map((f) => ["remision", f]))}
+                  />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={12}>
+                <Form.Item
+                  name="usoMaterialOsteosintesis"
+                  label="¿Se usó material de osteosíntesis?"
+                  rules={[{ required: isBilling, message: "Indique si se usó material de osteosíntesis" }]}
+                >
                   <Radio.Group options={FURIPS_SI_NO} optionType="button" />
                 </Form.Item>
               </Col>
@@ -1177,14 +1204,23 @@ function RemisionFields({
   }[]
 }) {
   const triggers = REMISION_ACTIVADORES.map((f) => ["remision", f])
-  const rule = (message: string) => [groupRequired(triggers, message)]
+  // Si la víctima llega remitida, la sección es obligatoria aunque esté vacía.
+  const force = (f: FormInstance) => f.getFieldValue("tipoIngresoVictima") === FURIPS_INGRESO.REMITIDO
+  const deps = [...triggers, "tipoIngresoVictima"]
+  const rule = (message: string) => [groupRequired(triggers, message, force)]
   const item = (name: string, label: string, message: string, node: ReactNode, md = 8) => (
     <Col xs={24} md={md}>
-      <Form.Item name={["remision", name]} label={label} dependencies={triggers} rules={rule(message)}>
+      <Form.Item name={["remision", name]} label={label} dependencies={deps} rules={rule(message)}>
         {node}
       </Form.Item>
     </Col>
   )
+
+  // La ambulancia del traslado es opcional, pero placa y tipo de servicio van juntos.
+  const ambulancia = [
+    ["remision", "placaAmbulancia"],
+    ["remision", "tipoServicioAmbulancia"],
+  ]
 
   return (
     <>
@@ -1223,8 +1259,22 @@ function RemisionFields({
             "Persona que remite",
             "Indique quién remite",
             <Input maxLength={200} placeholder="Nombre de quien remitió" />,
-            12,
+            6,
           )}
+          <Col xs={24} md={6}>
+            <Form.Item
+              name={["remision", "codigoHabilitacionRemite"]}
+              label="Código de habilitación"
+              dependencies={deps}
+              normalize={(v?: string) => v?.replace(/\D/g, "")}
+              rules={[
+                ...rule("Indique el código de habilitación"),
+                { pattern: CODIGO_HABILITACION_PATTERN, message: "10 o 12 dígitos del REPS" },
+              ]}
+            >
+              <Input maxLength={12} inputMode="numeric" placeholder="REPS de la IPS que remite" />
+            </Form.Item>
+          </Col>
         </Row>
       </div>
 
@@ -1280,6 +1330,50 @@ function RemisionFields({
           <Form.Item name={["remision", "medicoRecibeNombre"]} hidden>
             <Input />
           </Form.Item>
+          {item(
+            "fechaAceptacion",
+            "Fecha de aceptación",
+            "Indique la fecha de aceptación",
+            <DatePicker format="DD/MM/YYYY" style={{ width: "100%" }} />,
+            6,
+          )}
+          {item(
+            "horaAceptacion",
+            "Hora de aceptación",
+            "Indique la hora de aceptación",
+            <TimePicker format="HH:mm" style={{ width: "100%" }} />,
+            6,
+          )}
+        </Row>
+      </div>
+
+      <div className="furips-subgroup">
+        <div className="furips-subgroup-title">Ambulancia del traslado entre IPS (si la hubo)</div>
+        <Row gutter={16}>
+          <Col xs={24} md={6}>
+            <Form.Item
+              name={["remision", "placaAmbulancia"]}
+              label="Placa de la ambulancia"
+              dependencies={ambulancia}
+              normalize={(v?: string) => v?.toUpperCase().replace(/[\s-]/g, "")}
+              rules={[
+                groupRequired(ambulancia, "Indique la placa"),
+                { pattern: PLACA_PATTERN, message: "Entre 5 y 7 letras o números" },
+              ]}
+            >
+              <Input maxLength={7} placeholder="Ej: ABC123" />
+            </Form.Item>
+          </Col>
+          <Col xs={24} md={6}>
+            <Form.Item
+              name={["remision", "tipoServicioAmbulancia"]}
+              label="Tipo de servicio"
+              dependencies={ambulancia}
+              rules={[groupRequired(ambulancia, "Seleccione el tipo de servicio")]}
+            >
+              <Select allowClear options={FURIPS_TIPOS_SERVICIO_AMBULANCIA} placeholder="— Seleccione —" />
+            </Form.Item>
+          </Col>
         </Row>
       </div>
     </>
@@ -1344,6 +1438,12 @@ function TransporteFields({ form }: { form: FormInstance<FuripsFormValues> }) {
           "Zona",
           <Select allowClear options={FURIPS_ZONAS} placeholder="— Seleccione —" />,
           "Seleccione la zona",
+        )}
+        {item(
+          "tipoServicioAmbulancia",
+          "Tipo de servicio",
+          <Select allowClear options={FURIPS_TIPOS_SERVICIO_AMBULANCIA} placeholder="— Seleccione —" />,
+          "Seleccione el tipo de servicio",
         )}
         {item("primerApellido", "1er apellido", <Input maxLength={60} />, "Indique el primer apellido")}
         {item("segundoApellido", "2do apellido", <Input maxLength={60} />)}
