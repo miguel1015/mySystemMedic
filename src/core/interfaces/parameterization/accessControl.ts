@@ -17,11 +17,20 @@ export interface TSaveAccessRole {
   isActive: boolean
 }
 
+// Acción dentro de una vista (p. ej. las "Acciones del paciente" de EVOLUCIONAR HC).
+export interface TAccessActionNode {
+  id: number
+  key: string
+  name: string
+  route?: string | null
+}
+
 export interface TAccessSubMenuNode {
   id: number
   name: string
   route: string
   icon?: string | null
+  actions: TAccessActionNode[]
 }
 
 export interface TAccessMenuNode {
@@ -39,17 +48,19 @@ export interface TAccessModuleNode {
 }
 
 // menuIds solo incluye menús sin submenús; un menú con submenús se muestra si el rol
-// tiene al menos uno de ellos.
+// tiene al menos uno de ellos. actionIds solo incluye acciones cuya vista está permitida.
 export interface TRolePermissions {
   roleId: number
   hasFullAccess: boolean
   menuIds: number[]
   subMenuIds: number[]
+  actionIds: number[]
 }
 
 export interface TUpdateRolePermissions {
   menuIds: number[]
   subMenuIds: number[]
+  actionIds: number[]
 }
 
 export interface TAccessProfile {
@@ -87,4 +98,6 @@ export interface TNavigationAccess {
   hasFullAccess: boolean
   protectedRoutes: string[]
   allowedRoutes: string[]
+  // Claves de las acciones permitidas (p. ej. "nursing-notes"), en el orden en que se muestran.
+  allowedActions: string[]
 }

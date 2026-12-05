@@ -14,6 +14,8 @@ import {
 import { useGetViasAdministracion } from "@/core/hooks/care/ordenesMedicas/useOrdenesMedicas"
 import { useGetPatientById } from "@/core/hooks/care/patients/useGetByIdPatient"
 import { useCurrentDoctor } from "@/core/hooks/users/useCurrentDoctor"
+import { useNavigationAccess } from "@/core/hooks/authentication/useNavigationAccess"
+import { canAccessRoute } from "@/core/utils/routeAccess"
 import type { AplicacionOrden, OrdenActiva } from "@/core/interfaces/care/aplicacionOrden"
 import type { EstadoOrdenItem } from "@/core/interfaces/care/ordenMedica"
 import {
@@ -88,6 +90,9 @@ const SIN_TOPE_LABEL = "Sin tope (hasta suspender)"
 
 const MedicationApplicationContainer = () => {
   const router = useRouter()
+  const { data: access } = useNavigationAccess()
+  // Órdenes médicas es otra acción del paciente: solo se ofrece si el rol la tiene.
+  const canOpenMedicalOrders = !!access && canAccessRoute("/care/medicalOrders", access)
   const searchParams = useSearchParams()
   const [messageApi, contextHolder] = message.useMessage()
 
@@ -512,13 +517,15 @@ const MedicationApplicationContainer = () => {
       ) : ordenesList.length === 0 ? (
         <div className="ma-card">
           <Empty description="No existen órdenes médicas disponibles para aplicación o realización. Solo se puede aplicar lo que haya sido ordenado.">
-            <Button
-              type="primary"
-              icon={<FileAddOutlined />}
-              onClick={() => router.push(`/care/medicalOrders?admissionId=${encodeURIComponent(admissionId)}`)}
-            >
-              Ir a Órdenes Médicas
-            </Button>
+            {canOpenMedicalOrders && (
+              <Button
+                type="primary"
+                icon={<FileAddOutlined />}
+                onClick={() => router.push(`/care/medicalOrders?admissionId=${encodeURIComponent(admissionId)}`)}
+              >
+                Ir a Órdenes Médicas
+              </Button>
+            )}
           </Empty>
         </div>
       ) : (

@@ -195,6 +195,39 @@
   gap: 4px;
 }
 
+/* Acciones de una vista (p. ej. Acciones del paciente de EVOLUCIONAR HC). */
+.rp-actions {
+  margin: 6px 0 4px 24px;
+  padding: 8px 12px;
+  border: 1px dashed var(--dash-border-subtle, #eef0f3);
+  border-radius: 8px;
+}
+
+.rp-actions-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--dash-text-tertiary, #9ca3af);
+  margin-bottom: 6px;
+}
+
+.rp-actions-hint {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--dash-text-tertiary, #9ca3af);
+  margin-bottom: 6px;
+}
+
+.rp-actions-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 4px 12px;
+}
+
 .rp-savebar {
   position: sticky;
   bottom: 12px;

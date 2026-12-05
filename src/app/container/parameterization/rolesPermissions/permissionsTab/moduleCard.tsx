@@ -3,14 +3,28 @@
 import { Checkbox, Tag } from "antd"
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome"
 import { getNavIcon } from "@/components/Layout/Dashboard/Sidebar/navIcons"
-import { TAccessModuleNode } from "@/core/interfaces/parameterization/accessControl"
-import { groupState, menuViewKeys, moduleViewKeys, Selection, ViewKey } from "./permissionsState"
+import {
+  TAccessModuleNode,
+  TAccessSubMenuNode,
+} from "@/core/interfaces/parameterization/accessControl"
+import {
+  ActionKey,
+  groupState,
+  menuAllKeys,
+  menuViewKeys,
+  moduleAllKeys,
+  moduleViewKeys,
+  Selection,
+  SelectionKey,
+  subMenuActionKeys,
+  ViewKey,
+} from "./permissionsState"
 
 interface ModuleCardProps {
   module: TAccessModuleNode
   selection: Selection
   readOnly: boolean
-  onToggle: (keys: ViewKey[], checked: boolean) => void
+  onToggle: (keys: SelectionKey[], checked: boolean) => void
 }
 
 function ViewLabel({ name, icon }: { name: string; icon?: string | null }) {
@@ -20,6 +34,55 @@ function ViewLabel({ name, icon }: { name: string; icon?: string | null }) {
       {definition && <FontAwesomeIcon icon={definition} className="rp-view-icon" />}
       {name}
     </span>
+  )
+}
+
+// Acciones de una vista (p. ej. Acciones del paciente de EVOLUCIONAR HC). Solo se pueden
+// marcar si la vista está permitida: sin la vista, el usuario no llega a las acciones.
+function SubMenuActions({
+  subMenu,
+  selection,
+  readOnly,
+  onToggle,
+}: {
+  subMenu: TAccessSubMenuNode
+  selection: Selection
+  readOnly: boolean
+  onToggle: (keys: SelectionKey[], checked: boolean) => void
+}) {
+  const actions = subMenu.actions ?? []
+  if (actions.length === 0) return null
+
+  const viewSelected = selection.has(`s:${subMenu.id}`)
+  const state = groupState(subMenuActionKeys(subMenu), selection)
+
+  return (
+    <div className="rp-actions">
+      <div className="rp-actions-header">
+        <span>Acciones</span>
+        <Tag color={viewSelected && state.selected > 0 ? "green" : "default"}>
+          {viewSelected ? state.selected : 0}/{state.total}
+        </Tag>
+      </div>
+      {!viewSelected && !readOnly && (
+        <span className="rp-actions-hint">Marca la vista para asignar sus acciones.</span>
+      )}
+      <div className="rp-actions-list">
+        {actions.map((action) => {
+          const key: ActionKey = `a:${action.id}`
+          return (
+            <Checkbox
+              key={action.id}
+              checked={viewSelected && selection.has(key)}
+              disabled={readOnly || !viewSelected}
+              onChange={(e) => onToggle([key], e.target.checked)}
+            >
+              {action.name}
+            </Checkbox>
+          )
+        })}
+      </div>
+    </div>
   )
 }
 
@@ -33,7 +96,7 @@ export default function ModuleCard({ module, selection, readOnly, onToggle }: Mo
           checked={moduleState.checked}
           indeterminate={moduleState.indeterminate}
           disabled={readOnly}
-          onChange={(e) => onToggle(moduleViewKeys(module), e.target.checked)}
+          onChange={(e) => onToggle(moduleAllKeys(module), e.target.checked)}
         >
           {module.name}
         </Checkbox>
@@ -44,8 +107,7 @@ export default function ModuleCard({ module, selection, readOnly, onToggle }: Mo
 
       <div className="rp-module-body">
         {module.menus.map((menu) => {
-          const keys = menuViewKeys(menu)
-          const menuState = groupState(keys, selection)
+          const menuState = groupState(menuViewKeys(menu), selection)
 
           return (
             <div key={menu.id} className="rp-menu">
@@ -53,7 +115,7 @@ export default function ModuleCard({ module, selection, readOnly, onToggle }: Mo
                 checked={menuState.checked}
                 indeterminate={menuState.indeterminate}
                 disabled={readOnly}
-                onChange={(e) => onToggle(keys, e.target.checked)}
+                onChange={(e) => onToggle(menuAllKeys(menu), e.target.checked)}
               >
                 <ViewLabel name={menu.name} icon={menu.icon} />
               </Checkbox>
@@ -67,14 +129,24 @@ export default function ModuleCard({ module, selection, readOnly, onToggle }: Mo
                   {menu.subMenus.map((subMenu) => {
                     const key: ViewKey = `s:${subMenu.id}`
                     return (
-                      <Checkbox
-                        key={subMenu.id}
-                        checked={selection.has(key)}
-                        disabled={readOnly}
-                        onChange={(e) => onToggle([key], e.target.checked)}
-                      >
-                        <ViewLabel name={subMenu.name} icon={subMenu.icon} />
-                      </Checkbox>
+                      <div key={subMenu.id} className="rp-submenu">
+                        {/* Al marcar o desmarcar la vista se marcan o desmarcan todas sus acciones. */}
+                        <Checkbox
+                          checked={selection.has(key)}
+                          disabled={readOnly}
+                          onChange={(e) =>
+                            onToggle([key, ...subMenuActionKeys(subMenu)], e.target.checked)
+                          }
+                        >
+                          <ViewLabel name={subMenu.name} icon={subMenu.icon} />
+                        </Checkbox>
+                        <SubMenuActions
+                          subMenu={subMenu}
+                          selection={selection}
+                          readOnly={readOnly}
+                          onToggle={onToggle}
+                        />
+                      </div>
                     )
                   })}
                 </div>

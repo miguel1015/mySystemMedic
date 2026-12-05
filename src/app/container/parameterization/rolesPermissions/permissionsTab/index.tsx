@@ -18,8 +18,9 @@ import {
   selectionFromPermissions,
   selectionToRequest,
   toggleKeys,
+  treeAllKeys,
   treeViewKeys,
-  ViewKey,
+  SelectionKey,
 } from "./permissionsState"
 
 interface PermissionsTabProps {
@@ -35,15 +36,19 @@ export default function PermissionsTab({ role, onDirtyChange }: PermissionsTabPr
   const [search, setSearch] = useState("")
   const [draft, setDraft] = useState<Selection | null>(null)
 
+  // allKeys son solo las vistas (para el contador); allSelectableKeys incluye además las acciones.
   const allKeys = useMemo(() => treeViewKeys(tree.data ?? []), [tree.data])
+  const allSelectableKeys = useMemo(() => treeAllKeys(tree.data ?? []), [tree.data])
   const visibleTree = useMemo(() => filterTree(tree.data ?? [], search), [tree.data, search])
-  const visibleKeys = useMemo(() => treeViewKeys(visibleTree), [visibleTree])
+  const visibleKeys = useMemo(() => treeAllKeys(visibleTree), [visibleTree])
 
   // El SuperAdmin ve todo aunque no tenga filas de permisos: se muestra todo marcado.
   const saved = useMemo<Selection | null>(() => {
     if (!permissions.data) return null
-    return permissions.data.hasFullAccess ? new Set(allKeys) : selectionFromPermissions(permissions.data)
-  }, [permissions.data, allKeys])
+    return permissions.data.hasFullAccess
+      ? new Set(allSelectableKeys)
+      : selectionFromPermissions(permissions.data)
+  }, [permissions.data, allSelectableKeys])
 
   // Al cargar (o tras guardar) el borrador parte de lo que hay en el servidor.
   useEffect(() => {
@@ -91,12 +96,12 @@ export default function PermissionsTab({ role, onDirtyChange }: PermissionsTabPr
     return <Skeleton active paragraph={{ rows: 8 }} />
   }
 
-  const toggle = (keys: ViewKey[], checked: boolean) =>
+  const toggle = (keys: SelectionKey[], checked: boolean) =>
     setDraft((current) => (current ? toggleKeys(current, keys, checked) : current))
 
   const save = () => {
     updatePermissions.mutate(
-      { roleId: role.id, data: selectionToRequest(draft) },
+      { roleId: role.id, data: selectionToRequest(draft, tree.data ?? []) },
       {
         onSuccess: () => toast.success(`Permisos de «${role.name}» guardados`),
         onError: (err: Error) => toast.error(err.message),
@@ -105,6 +110,9 @@ export default function PermissionsTab({ role, onDirtyChange }: PermissionsTabPr
   }
 
   const selectedCount = allKeys.filter((key) => draft.has(key)).length
+  const totalActions = allSelectableKeys.filter((key) => key.startsWith("a:")).length
+  // Solo cuentan las acciones cuya vista también está marcada.
+  const selectedActions = selectionToRequest(draft, tree.data ?? []).actionIds.length
 
   return (
     <div>
@@ -149,6 +157,12 @@ export default function PermissionsTab({ role, onDirtyChange }: PermissionsTabPr
         )}
         <span className="rp-counter">
           <strong>{selectedCount}</strong> de {allKeys.length} vistas permitidas
+          {totalActions > 0 && (
+            <>
+              {" · "}
+              <strong>{selectedActions}</strong> de {totalActions} acciones
+            </>
+          )}
         </span>
       </div>
 

@@ -60,10 +60,11 @@ const clickableSidebarKeys = new Set([
   "quirurgica",
   "evoluciones",
   "egreso",
-  "enfermeria",
+  // "enfermeria" y "diagnosticos" se abren desde "Acciones del paciente" (ver constants.ts).
+  // "enfermeria",
   "menores",
   "medicas",
-  "diagnosticos",
+  // "diagnosticos",
   "noquirurgicos",
   "especialista",
 ]);

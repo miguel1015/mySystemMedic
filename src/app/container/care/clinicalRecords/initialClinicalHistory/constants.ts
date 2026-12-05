@@ -68,9 +68,11 @@ export const sidebarRecords = [
   { key: "especialista", title: "Evolución de Especialista", date: "", count: 0, active: false },
   { key: "quirurgica", title: "Descripción Quirúrgica", date: "", count: 0, active: false },
   { key: "menores", title: "Procedimientos Menores", date: "", count: 0, active: false },
-  { key: "diagnosticos", title: "Procedimientos Diagnósticos", date: "", count: 0, active: false },
+  // Procedimientos diagnósticos y Notas de enfermería se registran ahora desde
+  // "Acciones del paciente". Se dejan comentados por si se vuelven a mostrar aquí.
+  // { key: "diagnosticos", title: "Procedimientos Diagnósticos", date: "", count: 0, active: false },
   { key: "noquirurgicos", title: "Procedimientos No Quirúrgicos", date: "", count: 0, active: false },
-  { key: "enfermeria", title: "Notas de Enfermería", date: "", count: 2, active: false },
+  // { key: "enfermeria", title: "Notas de Enfermería", date: "", count: 2, active: false },
   { key: "egreso", title: "Nota de Egreso", date: "", count: 0, active: false },
 ]
 

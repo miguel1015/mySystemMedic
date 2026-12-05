@@ -1,11 +1,14 @@
 "use client"
 
 import Modal from "@/components/modal"
-import { CLINICAL_RECORD_MODULES } from "@/core/constants/clinicalRecordModules"
+import {
+  CLINICAL_RECORD_MODULES,
+  ClinicalRecordModuleType,
+} from "@/core/constants/clinicalRecordModules"
+import { useNavigationAccess } from "@/core/hooks/authentication/useNavigationAccess"
 import { ActiveAdmission } from "@/core/interfaces/care/types"
 import {
   AlertOutlined,
-  DollarOutlined,
   ExperimentOutlined,
   FileAddOutlined,
   FileTextOutlined,
@@ -13,12 +16,15 @@ import {
   HeartOutlined,
   InboxOutlined,
   MedicineBoxOutlined,
+  MonitorOutlined,
+  ProfileOutlined,
   RadarChartOutlined,
   ScissorOutlined,
   SwapOutlined,
 } from "@ant-design/icons"
+import { Empty, Skeleton } from "antd"
 import { useRouter } from "next/navigation"
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import TransferServiceForm from "./transferServiceForm"
 
 interface ActionsModalProps {
@@ -27,16 +33,39 @@ interface ActionsModalProps {
   patient: ActiveAdmission | null
 }
 
+// Las claves deben coincidir con NavigationActions.Key en el backend (PatientActions). Qué
+// acciones ve cada rol y en qué orden se decide en "Roles y permisos" (EVOLUCIONAR HC); aquí
+// solo se define cómo se ve y a dónde lleva cada una.
 const actions = [
   {
     key: "evolve",
     label: "Evolucionar Historia Clínica",
     icon: <FileTextOutlined style={{ fontSize: 28 }} />,
-    path: "/care/careManagement",
+    path: "",
     color: "var(--theme-primary, #0F6F5C)",
     hoverBackground: "rgba(var(--theme-primary-rgb, 15,111,92), 0.12)",
     iconBackground: "rgba(var(--theme-primary-rgb, 15,111,92), 0.15)",
     shadowColor: "rgba(var(--theme-primary-rgb, 15,111,92), 0.25)",
+  },
+  {
+    key: "nursing-notes",
+    label: "Notas de Enfermería",
+    icon: <ProfileOutlined style={{ fontSize: 28 }} />,
+    path: "/care/clinicalRecords/nursingNotes",
+    color: "#7cb305",
+    hoverBackground: "#7cb30512",
+    iconBackground: "#7cb30515",
+    shadowColor: "#7cb30525",
+  },
+  {
+    key: "diagnostic-procedures",
+    label: "Procedimientos Diagnósticos",
+    icon: <MonitorOutlined style={{ fontSize: 28 }} />,
+    path: "/care/clinicalRecords/diagnosticProcedures",
+    color: "#2f54eb",
+    hoverBackground: "#2f54eb12",
+    iconBackground: "#2f54eb15",
+    shadowColor: "#2f54eb25",
   },
   {
     key: "expense-urgency",
@@ -140,7 +169,20 @@ const actions = [
   },
 ]
 
-const clinicalEvolutionOptions = CLINICAL_RECORD_MODULES
+type PatientAction = (typeof actions)[number]
+
+const actionsByKey = new Map<string, PatientAction>(actions.map((action) => [action.key, action]))
+
+// Notas de enfermería y Procedimientos diagnósticos ya son acciones del paciente; no se
+// repiten dentro de "Evolucionar historia clínica".
+const MOVED_TO_PATIENT_ACTIONS = new Set<ClinicalRecordModuleType>([
+  "nursing-notes",
+  "diagnostic-procedures",
+])
+
+const clinicalEvolutionOptions = CLINICAL_RECORD_MODULES.filter(
+  (module) => !MOVED_TO_PATIENT_ACTIONS.has(module.key),
+)
 
 const patientSummaryStyle = {
   backgroundColor: "rgba(var(--theme-primary-rgb, 15,111,92), 0.08)",
@@ -153,6 +195,18 @@ const ActionsModal = ({ open, onClose, patient }: ActionsModalProps) => {
   const router = useRouter()
   const [evolutionModalOpen, setEvolutionModalOpen] = useState(false)
   const [transferModalOpen, setTransferModalOpen] = useState(false)
+  const { data: access, isLoading: loadingAccess } = useNavigationAccess()
+
+  // Acciones que el rol tiene permitidas, en el orden configurado en el backend.
+  // Con acceso total y sin acciones registradas aún en la BD, se muestran todas.
+  const visibleActions = useMemo(() => {
+    const allowed = access?.allowedActions ?? []
+    if (access?.hasFullAccess && allowed.length === 0) return actions
+
+    return allowed
+      .map((key) => actionsByKey.get(key))
+      .filter((action): action is PatientAction => action !== undefined)
+  }, [access])
 
   const closeActionsModal = () => {
     setEvolutionModalOpen(false)
@@ -173,7 +227,9 @@ const ActionsModal = ({ open, onClose, patient }: ActionsModalProps) => {
     })
   }
 
-  const handleAction = (action: (typeof actions)[number]) => {
+  const handleAction = (action: PatientAction) => {
+    if (!visibleActions.includes(action)) return
+
     if (action.key === "evolve") {
       setEvolutionModalOpen(true)
       return
@@ -243,6 +299,12 @@ const ActionsModal = ({ open, onClose, patient }: ActionsModalProps) => {
       >
         {renderPatientSummary()}
 
+        {loadingAccess && <Skeleton active paragraph={{ rows: 4 }} />}
+
+        {!loadingAccess && visibleActions.length === 0 && (
+          <Empty description="Tu rol no tiene acciones habilitadas para este paciente. Pídele al SuperAdmin que te las asigne en Roles y permisos." />
+        )}
+
         <div
           style={{
             display: "grid",
@@ -250,7 +312,7 @@ const ActionsModal = ({ open, onClose, patient }: ActionsModalProps) => {
             gap: 16,
           }}
         >
-          {actions.map((action) => (
+          {visibleActions.map((action) => (
             <button
               key={action.key}
               onClick={() => handleAction(action)}
