@@ -170,8 +170,10 @@ function getCurrentDate(): string {
 
 function toDateTimeLocal(value?: string | null): string {
   if (!value) return getCurrentDate();
-  const match = value.match(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/);
-  return match ? `${match[1]}T${match[2]}` : getCurrentDate();
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return getCurrentDate();
+  const pad = (n: number) => n.toString().padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
 const getEmptyValues = (): AdmissionFormValues => ({
@@ -570,7 +572,7 @@ export function useAdmissionForm({
       contributes ? appliedAmount(applies, value) : 0;
 
     return {
-      admissionDate: data.admissionDate,
+      admissionDate: new Date(data.admissionDate).toISOString(),
       careModalityId: data.careModality,
       careReasonId: data.careReason,
       serviceClassificationId: data.serviceClassification,
