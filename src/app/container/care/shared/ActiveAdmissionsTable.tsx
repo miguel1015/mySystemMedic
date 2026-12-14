@@ -1,31 +1,36 @@
-"use client"
+"use client";
 
-import { Button, Tag } from "antd"
-import type { ColumnsType } from "antd/es/table"
-import type { ReactNode } from "react"
-import DataTable from "@/components/dataTable/DataTable"
-import { PersonCell, formatDocument } from "@/components/dataTable/cells"
-import cellStyles from "@/components/dataTable/dataTable.module.scss"
-import { ActiveAdmission } from "@/core/interfaces/care/types"
+import { Button, Tag } from "antd";
+import type { ColumnsType } from "antd/es/table";
+import type { ReactNode } from "react";
+import DataTable from "@/components/dataTable/DataTable";
+import { PersonCell, formatDocument } from "@/components/dataTable/cells";
+import cellStyles from "@/components/dataTable/dataTable.module.scss";
+import { ActiveAdmission } from "@/core/interfaces/care/types";
 import {
   careScopeColor,
   careScopeKey,
   formatCatalogLabel,
   formatPersonName,
-} from "@/core/utils/displayText"
-import { STAY_BUCKETS, formatDateTime, formatStay, stayBucket } from "@/core/utils/date"
+} from "@/core/utils/displayText";
+import {
+  STAY_BUCKETS,
+  formatDateTime,
+  formatStay,
+  stayBucket,
+} from "@/core/utils/date";
 
 interface ActiveAdmissionsTableProps {
-  data: ActiveAdmission[]
-  loading: boolean
-  isError?: boolean
-  onRetry?: () => void
+  data: ActiveAdmission[];
+  loading: boolean;
+  isError?: boolean;
+  onRetry?: () => void;
   // Qué se hace con el paciente (evolucionar, abrir la admisión integral, cargar cirugía…).
-  onAction: (patient: ActiveAdmission) => void
-  actionLabel: string
-  actionIcon?: ReactNode
+  onAction: (patient: ActiveAdmission) => void;
+  actionLabel: string;
+  actionIcon?: ReactNode;
   // Búsqueda y filtros en la URL. Apagar si la vista ya usa la URL para otra cosa.
-  syncUrl?: boolean
+  syncUrl?: boolean;
 }
 
 /** Pacientes con admisión activa: lista de entrada de evolución, admisión integral y cirugía. */
@@ -43,9 +48,13 @@ const ActiveAdmissionsTable = ({
     {
       title: "Paciente",
       key: "patient",
-      sorter: (a, b) => a.patientFullName.localeCompare(b.patientFullName, "es"),
+      sorter: (a, b) =>
+        a.patientFullName.localeCompare(b.patientFullName, "es"),
       render: (_, r) => (
-        <PersonCell name={formatPersonName(r.patientFullName)} detail={formatDocument(null, r.documentNumber)} />
+        <PersonCell
+          name={formatPersonName(r.patientFullName)}
+          detail={formatDocument(null, r.documentNumber)}
+        />
       ),
     },
     {
@@ -53,10 +62,14 @@ const ActiveAdmissionsTable = ({
       key: "admission",
       width: 190,
       defaultSortOrder: "descend",
-      sorter: (a, b) => new Date(a.admissionDate).getTime() - new Date(b.admissionDate).getTime(),
+      sorter: (a, b) =>
+        new Date(a.admissionDate).getTime() -
+        new Date(b.admissionDate).getTime(),
       render: (_, r) => (
         <span className={cellStyles.stack}>
-          <span className={cellStyles.tabular}>{formatDateTime(r.admissionDate)}</span>
+          <span className={cellStyles.tabular}>
+            {formatDateTime(r.admissionDate)}
+          </span>
           <span className={cellStyles.personDetail}>N° {r.id}</span>
         </span>
       ),
@@ -65,13 +78,21 @@ const ActiveAdmissionsTable = ({
       title: "Estancia",
       key: "stay",
       width: 110,
-      render: (_, r) => <span className={cellStyles.tabular}>{formatStay(r.admissionDate) || "—"}</span>,
+      render: (_, r) => (
+        <span className={cellStyles.tabular}>
+          {formatStay(r.admissionDate) || "—"}
+        </span>
+      ),
     },
     {
       title: "Ámbito",
       key: "scope",
       width: 170,
-      render: (_, r) => <Tag color={careScopeColor(r.careScope)}>{formatCatalogLabel(r.careScope)}</Tag>,
+      render: (_, r) => (
+        <Tag color={careScopeColor(r.careScope)}>
+          {formatCatalogLabel(r.careScope)}
+        </Tag>
+      ),
     },
     {
       title: <span className="visually-hidden">Acciones</span>,
@@ -89,7 +110,7 @@ const ActiveAdmissionsTable = ({
         </Button>
       ),
     },
-  ]
+  ];
 
   return (
     <DataTable<ActiveAdmission>
@@ -122,17 +143,23 @@ const ActiveAdmissionsTable = ({
       onRowClick={onAction}
       renderCard={(a) => (
         <div className={cellStyles.rowCardBody}>
-          <PersonCell name={formatPersonName(a.patientFullName)} detail={formatDocument(null, a.documentNumber)} />
+          <PersonCell
+            name={formatPersonName(a.patientFullName)}
+            detail={formatDocument(null, a.documentNumber)}
+          />
           <span className={cellStyles.personDetail}>
-            N° {a.id} · {formatDateTime(a.admissionDate)} · {formatStay(a.admissionDate)}
+            N° {a.id} · {formatDateTime(a.admissionDate)} ·{" "}
+            {formatStay(a.admissionDate)}
           </span>
           <span className={cellStyles.tags}>
-            <Tag color={careScopeColor(a.careScope)}>{formatCatalogLabel(a.careScope)}</Tag>
+            <Tag color={careScopeColor(a.careScope)}>
+              {formatCatalogLabel(a.careScope)}
+            </Tag>
           </span>
         </div>
       )}
     />
-  )
-}
+  );
+};
 
-export default ActiveAdmissionsTable
+export default ActiveAdmissionsTable;

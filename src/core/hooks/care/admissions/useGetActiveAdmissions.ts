@@ -11,7 +11,7 @@ const mapAdmissionToActiveAdmission = (
   admission: AdmissionResponse,
 ): ActiveAdmission => ({
   id: admission.id,
-  admissionDate: admission.createdAt,
+  admissionDate: admission.admissionDate,
   patientFullName: admission.nombrePaciente,
   documentNumber: admission.documentoPatiente,
   careScope: admission.careScopeName,
