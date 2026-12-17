@@ -25,6 +25,7 @@ const UserForm: React.FC<TCreateUser> = ({
     handleSubmit,
     watchedValues,
     filteredProfilesByRole,
+    setValue,
     onSubmit,
     loadingUser,
     isSubmitting,
@@ -77,6 +78,9 @@ const UserForm: React.FC<TCreateUser> = ({
             placeholder={dict.users.rol}
             control={control}
             options={roleOptions}
+            // El perfil pertenece a un rol: al cambiar el rol se debe volver a elegir.
+            onChange={() => setValue("userProfileId", undefined as unknown as number)}
+            onClear={() => setValue("userProfileId", undefined as unknown as number)}
           />
           <Select
             name="userProfileId"

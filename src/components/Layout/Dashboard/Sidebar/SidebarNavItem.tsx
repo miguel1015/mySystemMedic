@@ -6,7 +6,12 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import classNames from "classnames";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { PropsWithChildren } from "react";
+import { PropsWithChildren, createContext, useContext } from "react";
+
+// Ruta de la vista del menú más específica que contiene la URL actual. Con ella solo se
+// marca un ítem: sin esto "/dentistry" (Tablero) quedaría activo en "/dentistry/patients".
+// `null`: la URL no pertenece a ninguna vista registrada; se usa la coincidencia por prefijo.
+export const CurrentViewContext = createContext<string | null>(null);
 
 type Props = {
   href: string;
@@ -22,10 +27,14 @@ export default function SidebarNavItem(props: Props) {
     showSidebarState: [, setIsShowSidebar],
   } = useSidebar();
 
+  const currentView = useContext(CurrentViewContext);
+
   const isActive =
     href === "/"
       ? pathname === "/"
-      : pathname === href || pathname.startsWith(`${href}/`);
+      : currentView
+        ? href === currentView
+        : pathname === href || pathname.startsWith(`${href}/`);
 
   return (
     <li className="sidebar-item-wrapper">

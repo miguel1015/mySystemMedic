@@ -1,0 +1,154 @@
+/* Documentos imprimibles de Odontología (plan de tratamiento, consentimiento, fórmula,
+   remisión, recibo de caja). Hoja A4 en pantalla y copia en un portal para imprimir. */
+.dental-print-screen {
+  overflow: auto;
+  background: #f1f5f9;
+  padding: 16px;
+  border-radius: 8px;
+}
+
+.dental-print-page {
+  width: 210mm;
+  min-height: 140mm;
+  margin: 0 auto;
+  padding: 14mm;
+  background: #fff;
+  color: #000;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 11px;
+  line-height: 1.45;
+  box-shadow: 0 0 10px rgba(0, 0, 0, 0.15);
+}
+
+.dental-print-header {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 10px;
+  margin-bottom: 12px;
+  border-bottom: 1.5px solid #000;
+}
+
+.dental-print-logo {
+  width: 180px;
+  height: 70px;
+}
+
+.dental-print-institution {
+  display: flex;
+  flex-direction: column;
+  text-align: center;
+  gap: 1px;
+}
+
+.dental-print-institution strong {
+  font-size: 14px;
+  text-transform: uppercase;
+}
+
+.dental-print-title {
+  margin: 0 0 12px;
+  font-size: 14px;
+  text-align: center;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.dental-print-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px 16px;
+  margin-bottom: 12px;
+}
+
+.dental-print-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 8px 0 12px;
+}
+
+.dental-print-table th,
+.dental-print-table td {
+  border: 1px solid #555;
+  padding: 3px 6px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.dental-print-table th {
+  background: #eee;
+  font-weight: 700;
+}
+
+.dental-print-table .num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.dental-print-body {
+  white-space: pre-wrap;
+  text-align: justify;
+  margin-bottom: 14px;
+}
+
+.dental-print-signatures {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 30px;
+  margin-top: 28px;
+}
+
+.dental-print-signature {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 90px;
+  text-align: center;
+}
+
+.dental-print-signature img {
+  max-height: 70px;
+  max-width: 220px;
+  object-fit: contain;
+}
+
+.dental-print-signature span {
+  width: 100%;
+  border-top: 1px solid #000;
+  padding-top: 3px;
+}
+
+.dental-print-portal {
+  position: fixed;
+  top: 0;
+  left: -10000px;
+  visibility: hidden;
+}
+
+@media print {
+  body:has(> .dental-print-portal) > *:not(.dental-print-portal) {
+    display: none !important;
+  }
+
+  body > div.dental-print-portal {
+    position: static;
+    left: auto;
+    visibility: visible;
+    display: block !important;
+  }
+
+  .dental-print-portal .dental-print-page {
+    box-shadow: none;
+    margin: 0;
+    width: auto;
+    min-height: 0;
+    padding: 0 !important;
+  }
+
+  @page {
+    size: A4;
+    margin: 14mm;
+  }
+}

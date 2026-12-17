@@ -2,6 +2,7 @@ import { IconDefinition } from "@fortawesome/free-solid-svg-icons";
 import {
   faCalculator,
   faCapsules,
+  faTooth,
   faFileInvoiceDollar,
   faFolderOpen,
   faScrewdriverWrench,
@@ -67,6 +68,8 @@ export const moduleLabel = (name: string) => displayName(name);
 const MODULE_ICONS: Record<string, IconDefinition> = {
   asistencial: faStethoscope,
   farmacia: faCapsules,
+  odontologia: faTooth,
+  odontología: faTooth,
   facturacion: faFileInvoiceDollar,
   facturación: faFileInvoiceDollar,
   parametrizacion: faScrewdriverWrench,

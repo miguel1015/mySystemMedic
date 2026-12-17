@@ -45,6 +45,8 @@ import {
   faRightLeft,
   faSliders,
   faTruckRampBox,
+  faTooth,
+  faCalendarDays,
   IconDefinition,
 } from "@fortawesome/free-solid-svg-icons";
 
@@ -52,6 +54,8 @@ const NAV_ICONS: Record<string, IconDefinition> = {
   faClipboardUser: faClipboardUser,
   faStethoscope: faStethoscope,
   faXRay: faXRay,
+  faTooth: faTooth,
+  faCalendarDays: faCalendarDays,
   faVials: faVials,
   faUserDoctor: faUserDoctor,
   faArrowsTurnRight: faArrowsTurnRight,

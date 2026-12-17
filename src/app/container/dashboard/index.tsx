@@ -1,12 +1,13 @@
 "use client"
 
 import Link from "next/link"
-import { useMemo } from "react"
+import { useRouter } from "next/navigation"
+import { useEffect, useMemo } from "react"
 import { Button, Skeleton } from "antd"
 import { FileAddOutlined, AlertOutlined, EditOutlined, HistoryOutlined } from "@ant-design/icons"
 import { useMe } from "@/core/hooks/users/useMeUser"
 import { useNavigationAccess } from "@/core/hooks/authentication/useNavigationAccess"
-import { canAccessRoute } from "@/core/utils/routeAccess"
+import { canAccessRoute, normalizeRoute } from "@/core/utils/routeAccess"
 import { DashboardCarousel, CarouselSlide } from "./Carousel"
 import { TodaySlide } from "./slides/TodaySlide"
 import { ClinicalSlide } from "./slides/ClinicalSlide"
@@ -28,6 +29,19 @@ export default function DashboardContainer() {
   const now = useNow()
   const { data: me } = useMe()
   const { data: access, isLoading: loadingAccess } = useNavigationAccess()
+  const router = useRouter()
+
+  // Un rol que solo tiene vistas de Odontología (la plataforma independiente) entra
+  // directo a su tablero: este inicio muestra información de admisiones y facturación.
+  const ownRoutes = (access?.allowedRoutes ?? []).map(normalizeRoute).filter((route) => route !== "/")
+  const onlyDentistry =
+    !!access &&
+    !access.hasFullAccess &&
+    ownRoutes.length > 0 &&
+    ownRoutes.every((route) => route.startsWith("/dentistry"))
+  useEffect(() => {
+    if (onlyDentistry) router.replace("/dentistry")
+  }, [onlyDentistry, router])
 
   // /api/users/me devuelve firstName y userProfileName (la interfaz User aún no los declara).
   const profile = me as (typeof me & { firstName?: string; userProfileName?: string }) | undefined
@@ -107,7 +121,7 @@ export default function DashboardContainer() {
         )}
       </header>
 
-      {loadingAccess ? (
+      {loadingAccess || onlyDentistry ? (
         <div className={styles.panel}>
           <Skeleton active paragraph={{ rows: 4 }} />
         </div>

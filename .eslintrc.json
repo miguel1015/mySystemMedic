@@ -107,5 +107,26 @@
     // 🗣️ Comentarios y etiquetas
     // -----------------------------
     "eslint-comments/no-unused-disable": "error"
-  }
+  },
+
+  // Odontología se vende como plataforma independiente: no puede depender de las
+  // pantallas asistenciales ni de la facturación de admisiones.
+  "overrides": [
+    {
+      "files": ["src/app/container/dentistry/**/*.{ts,tsx}"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@/app/container/care/*", "@/app/container/billing/*", "@/app/container/facturacion/*"],
+                "message": "Odontología es independiente: mueva lo compartido a un módulo común."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
 }

@@ -28,7 +28,7 @@ export function useUserForm({
     Number(editUserId),
   );
 
-  const { control, handleSubmit, reset } = useForm<CreateUserForm>({
+  const { control, handleSubmit, reset, setValue } = useForm<CreateUserForm>({
     resolver: zodResolver(createUserSchema),
     defaultValues: {
       documentTypeId: undefined,
@@ -127,6 +127,7 @@ export function useUserForm({
     handleSubmit,
     watchedValues,
     filteredProfilesByRole,
+    setValue,
     onSubmit,
     loadingUser,
     isSubmitting: createUser.isPending || updateUser.isPending,

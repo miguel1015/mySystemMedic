@@ -10,7 +10,7 @@ import { useSidebar, isEditable } from "@/components/Layout/Dashboard/SidebarPro
 import { getNavIcon } from "./navIcons";
 import { ChevronsDownUp } from "lucide-react";
 import SidebarNavGroup, { CollapseAllContext } from "./SidebarNavGroup";
-import SidebarNavItem from "./SidebarNavItem";
+import SidebarNavItem, { CurrentViewContext } from "./SidebarNavItem";
 import CommandPalette from "./CommandPalette";
 import {
   displayName,
@@ -135,7 +135,7 @@ export default function SidebarNav({ id }: SidebarNavProps) {
   }
 
   return (
-    <>
+    <CurrentViewContext.Provider value={current?.route ?? null}>
       <button type="button" className="sidebar-search" onClick={() => setPaletteOpen(true)}>
         <SearchOutlined aria-hidden />
         <span className="sidebar-search-text">Buscar vista…</span>
@@ -200,6 +200,6 @@ export default function SidebarNav({ id }: SidebarNavProps) {
         recents={recents}
         onNavigate={closeOnMobile}
       />
-    </>
+    </CurrentViewContext.Provider>
   );
 }
